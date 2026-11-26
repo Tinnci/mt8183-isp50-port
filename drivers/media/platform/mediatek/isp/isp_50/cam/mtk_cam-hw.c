@@ -51,8 +51,7 @@ static void isp_tx_frame_worker(struct work_struct *work)
 {
 	struct mtk_cam_dev_request *req =
 		container_of(work, struct mtk_cam_dev_request, frame_work);
-	struct mtk_cam_dev *cam =
-		container_of(req->req.mdev, struct mtk_cam_dev, media_dev);
+	struct mtk_cam_dev *cam = req->cam;
 	struct mtk_isp_p1_device *p1_dev = dev_get_drvdata(cam->dev);
 
 	/*
@@ -64,7 +63,7 @@ static void isp_tx_frame_worker(struct work_struct *work)
 	 */
 	scp_ipi_send(p1_dev->scp, SCP_IPI_ISP_FRAME, &req->frame_params,
 		     sizeof(req->frame_params), MTK_ISP_IPI_SEND_TIMEOUT);
-	media_request_put(&req->req);
+	mtk_cam_req_put(req);
 }
 
 static void isp_composer_handler(void *data, unsigned int len, void *priv)
@@ -288,11 +287,11 @@ void mtk_isp_req_enqueue(struct mtk_cam_dev *cam,
 
 	INIT_WORK(&req->frame_work, isp_tx_frame_worker);
 	/* The reference is handed over to isp_tx_frame_worker() */
-	media_request_get(&req->req);
+	mtk_cam_req_get(req);
 	queue_work(p1_dev->composer_wq, &req->frame_work);
 	dev_dbg(cam->dev, "enqueue fd:%s frame_seq_no:%d job cnt:%d\n",
-		req->req.debug_str, req->frame_params.frame_seq_no,
-		cam->running_job_count);
+		req->is_internal ? "internal" : req->req.debug_str,
+		req->frame_params.frame_seq_no, cam->running_job_count);
 }
 
 static void isp_irq_handle_event(struct mtk_isp_p1_device *p1_dev,

@@ -107,7 +107,7 @@ nura_0004 = [
 for f in all_isp_files:
     rel = f.relative_to(port).as_posix()
     text = f.read_text()
-    if f.name == "mtk_seninf.c":
+    if f.name in ("mtk_seninf.c", "mtk_cam.c"):
         text = strip_version_ifdef(text, "6.18")
     nura_0004.extend(make_new_file_diff(rel, text))
 (nura / "0004-media-mediatek-add-isp50-isp-pass1-seninf.patch").write_text("\n".join(nura_0004) + "\n")
@@ -121,6 +121,10 @@ for line in (port / "config/krane-camera.config").read_text().splitlines():
 while cfg_lines and not cfg_lines[-1].strip():
     cfg_lines.pop()
 (nura / "config-mt8183-camera.fragment").write_text("\n".join(cfg_lines) + "\n")
+
+libcam_patch = port / "packaging/libcamera/0005-libcamera-simple-Enable-softISP-for-mtk-cam-p1.patch"
+if libcam_patch.is_file():
+    shutil.copy2(libcam_patch, nura / libcam_patch.name)
 
 (nura / "README.md").write_text("""# Nura (`pmaports`) Contribution Package: `linux-postmarketos-mediatek-mt81`
 
@@ -438,7 +442,10 @@ ml_0004 = [
 ]
 for f in [isp_root / "Kconfig", isp_root / "Makefile"] + sorted((isp_root / "cam").glob("*")):
     if f.is_file():
-        ml_0004.extend(make_new_file_diff(f.relative_to(port).as_posix(), f.read_text()))
+        text = f.read_text()
+        if f.name == "mtk_cam.c":
+            text = strip_version_ifdef(text, "7.x")
+        ml_0004.extend(make_new_file_diff(f.relative_to(port).as_posix(), text))
 wire_body = strip_header((port / "patches/0002-media-mediatek-wire-isp50.patch").read_text())
 (mainline / "0004-media-mediatek-add-mt8183-isp50-pass1-driver.patch").write_text(
     "\n".join(ml_0004) + "\n" + wire_body

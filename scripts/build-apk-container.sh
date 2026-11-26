@@ -82,6 +82,7 @@ pathlib.Path('/home/user/apk-resign/control.tar.gz').write_bytes(streams[-2])
 pathlib.Path('/home/user/apk-resign/data.tar.gz').write_bytes(streams[-1])
 PY
 		chown -R user:user /home/user/apk-resign
+		chown user:root /home/user/packages/user/aarch64/${APK_NAME}
 		su - user -c 'set -e
 			abuild-sign -k /home/user/.abuild/*.rsa /home/user/apk-resign/control.tar.gz
 			cat /home/user/apk-resign/control.tar.gz /home/user/apk-resign/data.tar.gz > /home/user/packages/user/aarch64/${APK_NAME}

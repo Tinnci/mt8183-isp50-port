@@ -1,0 +1,20 @@
+From: Tinnci <23432137+Tinnci@users.noreply.github.com>
+Subject: [PATCH 05/05] libcamera: simple: Enable softISP for mtk-cam-p1
+
+Enable the libcamera SimplePipelineHandler and SoftwareIsp for MediaTek
+MT8183 ISP50 Pass 1 (`mtk-cam-p1`), which converts 10-bit CSI-2 sensor
+streams into standard 8-bit Bayer capture frames on `/dev/video*`.
+---
+ src/libcamera/pipeline/simple/simple.cpp | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/simple/simple.cpp
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -257,6 +257,7 @@ static const SimplePipelineInfo supportedDevices[] = {
+ 	{ "intel-ipu7", {}, true },
+ 	{ "j721e-csi2rx", {}, true },
++	{ "mtk-cam-p1", {}, true },
+ 	{ "mtk-seninf", { { "mtk-mdp", 3 } }, false },
+ 	{ "mxc-isi", {}, false },
+ 	{ "qcom-camss", {}, true },

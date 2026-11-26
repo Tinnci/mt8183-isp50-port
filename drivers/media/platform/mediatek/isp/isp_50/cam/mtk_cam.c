@@ -10,6 +10,7 @@
 #include <linux/platform_device.h>
 #include <linux/pm_runtime.h>
 #include <linux/timekeeping.h>
+#include <linux/version.h>
 #include <linux/videodev2.h>
 #include <media/media-entity.h>
 #include <media/v4l2-async.h>
@@ -66,6 +67,24 @@ mtk_cam_vb2_buf_to_dev_buf(struct vb2_buffer *__vb)
 	return container_of(__vb, struct mtk_cam_dev_buffer, vbb.vb2_buf);
 }
 
+void mtk_cam_req_get(struct mtk_cam_dev_request *req)
+{
+	if (req->is_internal)
+		refcount_inc(&req->refcnt);
+	else
+		media_request_get(&req->req);
+}
+
+void mtk_cam_req_put(struct mtk_cam_dev_request *req)
+{
+	if (req->is_internal) {
+		if (refcount_dec_and_test(&req->refcnt))
+			kfree(req);
+	} else {
+		media_request_put(&req->req);
+	}
+}
+
 static void mtk_cam_dev_job_done(struct mtk_cam_dev *cam,
 				 struct mtk_cam_dev_request *req,
 				 enum vb2_buffer_state state)
@@ -78,7 +97,23 @@ static void mtk_cam_dev_job_done(struct mtk_cam_dev *cam,
 		return;
 
 	dev_dbg(cam->dev, "job done request:%s frame_seq:%d state:%d\n",
-		req->req.debug_str, req->frame_params.frame_seq_no, state);
+		req->is_internal ? "internal" : req->req.debug_str,
+		req->frame_params.frame_seq_no, state);
+
+	if (req->is_internal) {
+		struct mtk_cam_dev_buffer *buf = req->internal_buf;
+		struct mtk_cam_video_device *node =
+			&cam->vdev_nodes[buf->node_id];
+		struct vb2_buffer *vb = &buf->vbb.vb2_buf;
+
+		spin_lock_irqsave(&node->buf_list_lock, flags);
+		list_del(&buf->list);
+		spin_unlock_irqrestore(&node->buf_list_lock, flags);
+		buf->vbb.sequence = req->frame_params.frame_seq_no;
+		vb->timestamp = req->timestamp;
+		vb2_buffer_done(vb, state);
+		return;
+	}
 
 	list_for_each_entry_safe(obj, obj_prev, &req->req.objects, list) {
 		struct vb2_buffer *vb;
@@ -208,7 +243,7 @@ void mtk_cam_dev_dequeue_req_frame(struct mtk_cam_dev *cam,
 
 	list_for_each_entry_safe(req, req_prev, &to_put_list, list) {
 		list_del_init(&req->list);
-		media_request_put(&req->req);
+		mtk_cam_req_put(req);
 	}
 }
 
@@ -223,8 +258,12 @@ static void mtk_cam_dev_req_cleanup(struct mtk_cam_dev *cam)
 		flush_workqueue(p1_dev->composer_wq);
 
 	spin_lock_irqsave(&cam->pending_job_lock, flags);
-	list_for_each_entry_safe(req, req_prev, &cam->pending_job_list, list)
-		list_del_init(&req->list);
+	list_for_each_entry_safe(req, req_prev, &cam->pending_job_list, list) {
+		if (req->is_internal)
+			list_move_tail(&req->list, &temp_list);
+		else
+			list_del_init(&req->list);
+	}
 	spin_unlock_irqrestore(&cam->pending_job_lock, flags);
 
 	spin_lock_irqsave(&cam->running_job_lock, flags);
@@ -234,7 +273,7 @@ static void mtk_cam_dev_req_cleanup(struct mtk_cam_dev *cam)
 
 	list_for_each_entry_safe(req, req_prev, &temp_list, list) {
 		list_del_init(&req->list);
-		media_request_put(&req->req);
+		mtk_cam_req_put(req);
 	}
 }
 
@@ -255,14 +294,17 @@ void mtk_cam_dev_req_try_queue(struct mtk_cam_dev *cam)
 			dev_dbg(cam->dev, "jobs are full\n");
 			break;
 		}
-		/*
-		 * The request is being freed: mtk_cam_req_free() is already
-		 * waiting for the list locks to unlink it. Drop it from the
-		 * pending list here so that it is not considered again.
-		 */
-		if (!kref_get_unless_zero(&req->req.kref)) {
-			list_del_init(&req->list);
-			continue;
+		if (!req->is_internal) {
+			/*
+			 * The request is being freed: mtk_cam_req_free() is
+			 * already waiting for the list locks to unlink it.
+			 * Drop it from the pending list here so that it is
+			 * not considered again.
+			 */
+			if (!kref_get_unless_zero(&req->req.kref)) {
+				list_del_init(&req->list);
+				continue;
+			}
 		}
 		cam->running_job_count++;
 		list_move_tail(&req->list, &cam->running_job_list);
@@ -316,6 +358,7 @@ static void mtk_cam_req_queue(struct media_request *req)
 					       media_dev);
 	unsigned long flags;
 
+	cam_req->cam = cam;
 	/* update frame_params's dma_bufs in mtk_cam_vb2_buf_queue */
 	vb2_request_queue(req);
 
@@ -330,6 +373,10 @@ static void mtk_cam_req_queue(struct media_request *req)
 static unsigned int get_pixel_bits(unsigned int pix_fmt)
 {
 	switch (pix_fmt) {
+	case V4L2_PIX_FMT_SBGGR8:
+	case V4L2_PIX_FMT_SGBRG8:
+	case V4L2_PIX_FMT_SGRBG8:
+	case V4L2_PIX_FMT_SRGGB8:
 	case V4L2_PIX_FMT_MTISP_SBGGR8:
 	case V4L2_PIX_FMT_MTISP_SGBRG8:
 	case V4L2_PIX_FMT_MTISP_SGRBG8:
@@ -519,6 +566,10 @@ static unsigned int get_sensor_fmt(unsigned int fmt)
 static unsigned int get_img_fmt(unsigned int fourcc)
 {
 	switch (fourcc) {
+	case V4L2_PIX_FMT_SBGGR8:
+	case V4L2_PIX_FMT_SGBRG8:
+	case V4L2_PIX_FMT_SGRBG8:
+	case V4L2_PIX_FMT_SRGGB8:
 	case V4L2_PIX_FMT_MTISP_SBGGR8:
 	case V4L2_PIX_FMT_MTISP_SGBRG8:
 	case V4L2_PIX_FMT_MTISP_SGRBG8:
@@ -888,7 +939,7 @@ static void mtk_cam_vb2_buf_queue(struct vb2_buffer *vb)
 {
 	struct mtk_cam_dev *cam = vb2_get_drv_priv(vb->vb2_queue);
 	struct mtk_cam_dev_buffer *buf = mtk_cam_vb2_buf_to_dev_buf(vb);
-	struct mtk_cam_dev_request *req = mtk_cam_req_to_dev_req(vb->request);
+	struct mtk_cam_dev_request *req;
 	struct mtk_cam_video_device *node = mtk_cam_vbq_to_vdev(vb->vb2_queue);
 	struct device *dev = cam->dev;
 	unsigned long flags;
@@ -901,14 +952,37 @@ static void mtk_cam_vb2_buf_queue(struct vb2_buffer *vb)
 	list_add_tail(&buf->list, &node->buf_list);
 	spin_unlock_irqrestore(&node->buf_list_lock, flags);
 
-	/*
-	 * Non-request buffers (such as legacy metadata queues) are enqueued
-	 * immediately while streaming; request buffers are handled in
-	 * mtk_cam_dev_req_try_queue().
-	 */
 	if (!vb->vb2_queue->uses_requests) {
+		if (node->id == MTK_CAM_P1_MAIN_STREAM_OUT) {
+			req = kzalloc(sizeof(*req), GFP_ATOMIC);
+			if (!req) {
+				spin_lock_irqsave(&node->buf_list_lock, flags);
+				list_del(&buf->list);
+				spin_unlock_irqrestore(&node->buf_list_lock,
+						       flags);
+				vb2_buffer_done(vb, VB2_BUF_STATE_ERROR);
+				return;
+			}
+			INIT_LIST_HEAD(&req->list);
+			req->is_internal = true;
+			req->cam = cam;
+			req->internal_buf = buf;
+			refcount_set(&req->refcnt, 1);
+			req->frame_params.dma_bufs[buf->node_id].iova =
+				buf->daddr;
+			req->frame_params.dma_bufs[buf->node_id].scp_addr =
+				buf->scp_addr;
+
+			spin_lock_irqsave(&cam->pending_job_lock, flags);
+			list_add_tail(&req->list, &cam->pending_job_list);
+			spin_unlock_irqrestore(&cam->pending_job_lock, flags);
+
+			mtk_cam_dev_req_try_queue(cam);
+			return;
+		}
+
 		mutex_lock(&cam->op_lock);
-		/* If node is not streame on, re-queued when stream on */
+		/* If node is not streamed on, re-queued when stream on */
 		if (vb->vb2_queue->streaming)
 			mtk_isp_enqueue(cam, node->desc.dma_port, buf);
 		mutex_unlock(&cam->op_lock);
@@ -916,6 +990,7 @@ static void mtk_cam_vb2_buf_queue(struct vb2_buffer *vb)
 	}
 
 	/* update buffer internal address */
+	req = mtk_cam_req_to_dev_req(vb->request);
 	req->frame_params.dma_bufs[buf->node_id].iova = buf->daddr;
 	req->frame_params.dma_bufs[buf->node_id].scp_addr = buf->scp_addr;
 }
@@ -1093,7 +1168,7 @@ static int mtk_cam_vb2_start_streaming(struct vb2_queue *vq,
 	 * Ensure HW is initialized before enqueuing non-request metadata
 	 * buffers on stream-on.
 	 */
-	if (!vq->uses_requests)
+	if (!vq->uses_requests && node->id != MTK_CAM_P1_MAIN_STREAM_OUT)
 		list_for_each_entry_safe(buf, buf_prev, &node->buf_list, list)
 			mtk_isp_enqueue(cam, node->desc.dma_port, buf);
 
@@ -1170,19 +1245,57 @@ static int mtk_cam_vidioc_querycap(struct file *file, void *fh,
 	return 0;
 }
 
+static bool mtk_cam_fmt_matches_mbus(u32 pixfmt, u32 mbus_code)
+{
+	switch (mbus_code) {
+	case 0:
+		return true;
+	case MEDIA_BUS_FMT_SBGGR8_1X8:
+		return pixfmt == V4L2_PIX_FMT_SBGGR8;
+	case MEDIA_BUS_FMT_SGBRG8_1X8:
+		return pixfmt == V4L2_PIX_FMT_SGBRG8;
+	case MEDIA_BUS_FMT_SGRBG8_1X8:
+		return pixfmt == V4L2_PIX_FMT_SGRBG8;
+	case MEDIA_BUS_FMT_SRGGB8_1X8:
+		return pixfmt == V4L2_PIX_FMT_SRGGB8;
+	case MEDIA_BUS_FMT_SBGGR10_1X10:
+		return pixfmt == V4L2_PIX_FMT_MTISP_SBGGR10 ||
+		       pixfmt == V4L2_PIX_FMT_SBGGR8;
+	case MEDIA_BUS_FMT_SGBRG10_1X10:
+		return pixfmt == V4L2_PIX_FMT_MTISP_SGBRG10 ||
+		       pixfmt == V4L2_PIX_FMT_SGBRG8;
+	case MEDIA_BUS_FMT_SGRBG10_1X10:
+		return pixfmt == V4L2_PIX_FMT_MTISP_SGRBG10 ||
+		       pixfmt == V4L2_PIX_FMT_SGRBG8;
+	case MEDIA_BUS_FMT_SRGGB10_1X10:
+		return pixfmt == V4L2_PIX_FMT_MTISP_SRGGB10 ||
+		       pixfmt == V4L2_PIX_FMT_SRGGB8;
+	default:
+		return false;
+	}
+}
+
 static int mtk_cam_vidioc_enum_fmt(struct file *file, void *fh,
 				   struct v4l2_fmtdesc *f)
 {
 	struct mtk_cam_video_device *node = file_to_mtk_cam_node(file);
+	unsigned int i, match = 0;
 
-	if (f->index >= node->desc.num_fmts)
-		return -EINVAL;
+	for (i = 0; i < node->desc.num_fmts; i++) {
+		u32 pixfmt = node->desc.fmts[i].fmt.pix_mp.pixelformat;
 
-	/* f->description is filled in v4l_fill_fmtdesc function */
-	f->pixelformat = node->desc.fmts[f->index].fmt.pix_mp.pixelformat;
-	f->flags = 0;
+		if (!mtk_cam_fmt_matches_mbus(pixfmt, f->mbus_code))
+			continue;
+		if (match == f->index) {
+			/* f->description is filled in v4l_fill_fmtdesc */
+			f->pixelformat = pixfmt;
+			f->flags = 0;
+			return 0;
+		}
+		match++;
+	}
 
-	return 0;
+	return -EINVAL;
 }
 
 static int mtk_cam_vidioc_g_fmt(struct file *file, void *fh,
@@ -1303,6 +1416,137 @@ static int mtk_cam_vidioc_g_meta_fmt(struct file *file, void *fh,
 	return 0;
 }
 
+static const u32 mtk_cam_sd_mbus_codes[] = {
+	MEDIA_BUS_FMT_SBGGR10_1X10,
+	MEDIA_BUS_FMT_SGBRG10_1X10,
+	MEDIA_BUS_FMT_SGRBG10_1X10,
+	MEDIA_BUS_FMT_SRGGB10_1X10,
+	MEDIA_BUS_FMT_SBGGR8_1X8,
+	MEDIA_BUS_FMT_SGBRG8_1X8,
+	MEDIA_BUS_FMT_SGRBG8_1X8,
+	MEDIA_BUS_FMT_SRGGB8_1X8,
+};
+
+static u32 mtk_cam_mbus_to_8bit(u32 code)
+{
+	switch (code) {
+	case MEDIA_BUS_FMT_SBGGR10_1X10:
+		return MEDIA_BUS_FMT_SBGGR8_1X8;
+	case MEDIA_BUS_FMT_SGBRG10_1X10:
+		return MEDIA_BUS_FMT_SGBRG8_1X8;
+	case MEDIA_BUS_FMT_SGRBG10_1X10:
+		return MEDIA_BUS_FMT_SGRBG8_1X8;
+	case MEDIA_BUS_FMT_SRGGB10_1X10:
+		return MEDIA_BUS_FMT_SRGGB8_1X8;
+	default:
+		return code;
+	}
+}
+
+static int mtk_cam_sd_init_state(struct v4l2_subdev *sd,
+				 struct v4l2_subdev_state *sd_state)
+{
+	struct mtk_cam_dev *cam = container_of(sd, struct mtk_cam_dev, subdev);
+	struct v4l2_mbus_framefmt *mf;
+	unsigned int i;
+
+	for (i = 0; i < sd->entity.num_pads; i++) {
+		mf = v4l2_subdev_state_get_format(sd_state, i);
+		*mf = cam->subdev_fmt;
+		if (i != MTK_CAM_CIO_PAD_SINK)
+			mf->code = mtk_cam_mbus_to_8bit(cam->subdev_fmt.code);
+	}
+
+	return 0;
+}
+
+static int mtk_cam_sd_get_fmt(struct v4l2_subdev *sd,
+			      struct v4l2_subdev_state *sd_state,
+			      struct v4l2_subdev_format *fmt)
+{
+	struct mtk_cam_dev *cam = container_of(sd, struct mtk_cam_dev, subdev);
+
+	if (fmt->pad > MTK_CAM_CIO_PAD_SINK)
+		return -EINVAL;
+
+	if (fmt->which == V4L2_SUBDEV_FORMAT_TRY) {
+		fmt->format = *v4l2_subdev_state_get_format(sd_state, fmt->pad);
+		return 0;
+	}
+
+	fmt->format = cam->subdev_fmt;
+	if (!cam->subdev_fmt_set && cam->seninf) {
+		struct v4l2_subdev_format seninf_fmt = {
+			.which = V4L2_SUBDEV_FORMAT_ACTIVE,
+			.pad = MTK_CAM_CIO_PAD_SRC,
+		};
+
+		if (!v4l2_subdev_call(cam->seninf, pad, get_fmt, NULL,
+				      &seninf_fmt))
+			fmt->format = seninf_fmt.format;
+	}
+
+	if (fmt->pad != MTK_CAM_CIO_PAD_SINK)
+		fmt->format.code = mtk_cam_mbus_to_8bit(fmt->format.code);
+
+	return 0;
+}
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+static int mtk_cam_sd_set_fmt(struct v4l2_subdev *sd,
+			      const struct v4l2_subdev_client_info *ci,
+			      struct v4l2_subdev_state *sd_state,
+			      struct v4l2_subdev_format *fmt)
+#else
+static int mtk_cam_sd_set_fmt(struct v4l2_subdev *sd,
+			      struct v4l2_subdev_state *sd_state,
+			      struct v4l2_subdev_format *fmt)
+#endif
+{
+	struct mtk_cam_dev *cam = container_of(sd, struct mtk_cam_dev, subdev);
+
+	if (fmt->pad > MTK_CAM_CIO_PAD_SINK)
+		return -EINVAL;
+
+	if (fmt->format.code == ~0U || fmt->format.code == 0)
+		fmt->format.code = MEDIA_BUS_FMT_SBGGR10_1X10;
+
+	if (fmt->which == V4L2_SUBDEV_FORMAT_TRY) {
+		*v4l2_subdev_state_get_format(sd_state, fmt->pad) = fmt->format;
+		if (fmt->pad == MTK_CAM_CIO_PAD_SINK) {
+			struct v4l2_mbus_framefmt out_fmt = fmt->format;
+
+			out_fmt.code = mtk_cam_mbus_to_8bit(fmt->format.code);
+			*v4l2_subdev_state_get_format(sd_state,
+						      MTK_CAM_P1_MAIN_STREAM_OUT) =
+				out_fmt;
+		}
+	} else if (fmt->pad == MTK_CAM_CIO_PAD_SINK) {
+		cam->subdev_fmt = fmt->format;
+		cam->subdev_fmt_set = true;
+	} else {
+		fmt->format.code = mtk_cam_mbus_to_8bit(
+			cam->subdev_fmt_set ? cam->subdev_fmt.code :
+					      fmt->format.code);
+	}
+
+	return 0;
+}
+
+static int mtk_cam_sd_enum_mbus_code(struct v4l2_subdev *sd,
+				     struct v4l2_subdev_state *sd_state,
+				     struct v4l2_subdev_mbus_code_enum *code)
+{
+	(void)sd;
+	(void)sd_state;
+	if (code->pad > MTK_CAM_CIO_PAD_SINK ||
+	    code->index >= ARRAY_SIZE(mtk_cam_sd_mbus_codes))
+		return -EINVAL;
+	code->code = mtk_cam_sd_mbus_codes[code->index];
+
+	return 0;
+}
+
 static const struct v4l2_subdev_core_ops mtk_cam_subdev_core_ops = {
 	.subscribe_event = mtk_cam_sd_subscribe_event,
 	.unsubscribe_event = v4l2_event_subdev_unsubscribe,
@@ -1312,9 +1556,20 @@ static const struct v4l2_subdev_video_ops mtk_cam_subdev_video_ops = {
 	.s_stream =  mtk_cam_sd_s_stream,
 };
 
+static const struct v4l2_subdev_pad_ops mtk_cam_subdev_pad_ops = {
+	.enum_mbus_code = mtk_cam_sd_enum_mbus_code,
+	.get_fmt = mtk_cam_sd_get_fmt,
+	.set_fmt = mtk_cam_sd_set_fmt,
+};
+
+static const struct v4l2_subdev_internal_ops mtk_cam_subdev_internal_ops = {
+	.init_state = mtk_cam_sd_init_state,
+};
+
 static const struct v4l2_subdev_ops mtk_cam_subdev_ops = {
 	.core = &mtk_cam_subdev_core_ops,
 	.video = &mtk_cam_subdev_video_ops,
+	.pad = &mtk_cam_subdev_pad_ops,
 };
 
 static const struct media_entity_operations mtk_cam_media_entity_ops = {
@@ -1541,7 +1796,17 @@ static int mtk_cam_v4l2_register(struct mtk_cam_dev *cam)
 	int i, ret;
 
 	/* Initialize subdev before media_entity_pads_init (v4l2_subdev_init memsets sd) */
+	cam->subdev_fmt = (struct v4l2_mbus_framefmt){
+		.width = 1632,
+		.height = 1224,
+		.code = MEDIA_BUS_FMT_SBGGR10_1X10,
+		.field = V4L2_FIELD_NONE,
+		.colorspace = V4L2_COLORSPACE_SRGB,
+	};
+	cam->subdev_fmt_set = false;
+
 	v4l2_subdev_init(&cam->subdev, &mtk_cam_subdev_ops);
+	cam->subdev.internal_ops = &mtk_cam_subdev_internal_ops;
 	cam->subdev.entity.function = MEDIA_ENT_F_PROC_VIDEO_PIXEL_FORMATTER;
 	cam->subdev.entity.ops = &mtk_cam_media_entity_ops;
 	cam->subdev.flags = V4L2_SUBDEV_FL_HAS_DEVNODE |
@@ -1921,6 +2186,34 @@ static const struct v4l2_format stream_out_fmts[] = {
 			.pixelformat = V4L2_PIX_FMT_MTISP_SRGGB14,
 		},
 	},
+	{
+		.fmt.pix_mp = {
+			.width = IMG_MAX_WIDTH,
+			.height = IMG_MAX_HEIGHT,
+			.pixelformat = V4L2_PIX_FMT_SBGGR8,
+		},
+	},
+	{
+		.fmt.pix_mp = {
+			.width = IMG_MAX_WIDTH,
+			.height = IMG_MAX_HEIGHT,
+			.pixelformat = V4L2_PIX_FMT_SGBRG8,
+		},
+	},
+	{
+		.fmt.pix_mp = {
+			.width = IMG_MAX_WIDTH,
+			.height = IMG_MAX_HEIGHT,
+			.pixelformat = V4L2_PIX_FMT_SGRBG8,
+		},
+	},
+	{
+		.fmt.pix_mp = {
+			.width = IMG_MAX_WIDTH,
+			.height = IMG_MAX_HEIGHT,
+			.pixelformat = V4L2_PIX_FMT_SRGGB8,
+		},
+	},
 };
 
 static const struct v4l2_format bin_out_fmts[] = {
@@ -2060,7 +2353,7 @@ mtk_cam_dev_node_desc capture_queues[] = {
 	{
 		.id = MTK_CAM_P1_MAIN_STREAM_OUT,
 		.name = "main stream",
-		.cap = V4L2_CAP_VIDEO_CAPTURE_MPLANE,
+		.cap = V4L2_CAP_VIDEO_CAPTURE_MPLANE | V4L2_CAP_IO_MC,
 		.buf_type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE,
 		.link_flags = MEDIA_LNK_FL_IMMUTABLE | MEDIA_LNK_FL_ENABLED,
 		.image = true,

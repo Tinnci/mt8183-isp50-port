@@ -7,6 +7,7 @@
 #define __MTK_CAM_H__
 
 #include <linux/device.h>
+#include <linux/refcount.h>
 #include <linux/types.h>
 #include <linux/platform_device.h>
 #include <linux/spinlock.h>
@@ -69,6 +70,8 @@ struct mtk_p1_frame_param {
 	struct dma_buffer dma_bufs[MTK_CAM_P1_TOTAL_NODES];
 } __packed;
 
+struct mtk_cam_dev;
+
 /*
  * struct mtk_cam_dev_request - MTK camera device request.
  *
@@ -78,6 +81,10 @@ struct mtk_p1_frame_param {
  * @list: List entry of the object for @struct mtk_cam_dev:
  *        pending_job_list or running_job_list.
  * @timestamp: Start of frame timestamp in ns
+ * @cam: Owning MTK camera device pointer.
+ * @internal_buf: Buffer owned by an internal (non-request) frame job.
+ * @refcnt: Reference count for internal (non-request) frame jobs.
+ * @is_internal: True if synthesized for non-request V4L2 queue mode.
  *
  */
 struct mtk_cam_dev_request {
@@ -86,6 +93,10 @@ struct mtk_cam_dev_request {
 	struct work_struct frame_work;
 	struct list_head list;
 	u64 timestamp;
+	struct mtk_cam_dev *cam;
+	struct mtk_cam_dev_buffer *internal_buf;
+	refcount_t refcnt;
+	bool is_internal;
 };
 
 /*
@@ -218,6 +229,8 @@ struct mtk_cam_dev {
 	struct mtk_cam_video_device vdev_nodes[MTK_CAM_P1_TOTAL_NODES];
 	struct v4l2_subdev *seninf;
 	struct v4l2_subdev *sensor;
+	struct v4l2_mbus_framefmt subdev_fmt;
+	bool subdev_fmt_set;
 	unsigned int streaming;
 	unsigned int enabled_dmas;
 	unsigned int enabled_count;
@@ -246,5 +259,7 @@ void mtk_cam_dev_event_frame_sync(struct mtk_cam_dev *cam_dev,
 				  unsigned int frame_seq_no);
 struct mtk_cam_dev_request *mtk_cam_dev_get_req(struct mtk_cam_dev *cam,
 						unsigned int frame_seq_no);
+void mtk_cam_req_get(struct mtk_cam_dev_request *req);
+void mtk_cam_req_put(struct mtk_cam_dev_request *req);
 
 #endif /* __MTK_CAM_H__ */

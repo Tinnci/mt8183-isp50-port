@@ -473,6 +473,17 @@ static void mtk_seninf_power_off(struct mtk_seninf *priv)
 	pm_runtime_put(priv->dev);
 }
 
+static const u32 mtk_seninf_mbus_codes[] = {
+	MEDIA_BUS_FMT_SBGGR10_1X10,
+	MEDIA_BUS_FMT_SGBRG10_1X10,
+	MEDIA_BUS_FMT_SGRBG10_1X10,
+	MEDIA_BUS_FMT_SRGGB10_1X10,
+	MEDIA_BUS_FMT_SBGGR8_1X8,
+	MEDIA_BUS_FMT_SGBRG8_1X8,
+	MEDIA_BUS_FMT_SGRBG8_1X8,
+	MEDIA_BUS_FMT_SRGGB8_1X8,
+};
+
 static const struct v4l2_mbus_framefmt mtk_seninf_default_fmt = {
 	.code = MEDIA_BUS_FMT_SBGGR10_1X10,
 	.width = DEFAULT_WIDTH,
@@ -519,16 +530,25 @@ static int seninf_set_fmt(struct v4l2_subdev *sd,
 {
 	struct mtk_seninf *priv = container_of(sd, struct mtk_seninf, subdev);
 
+	if (fmt->pad >= NUM_PADS)
+		return -EINVAL;
+
 	if (fmt->format.code == ~0U || fmt->format.code == 0)
 		fmt->format.code = MEDIA_BUS_FMT_SBGGR10_1X10;
 
 	if (fmt->which == V4L2_SUBDEV_FORMAT_TRY) {
 		*v4l2_subdev_state_get_format(sd_state, fmt->pad) = fmt->format;
+		if (fmt->pad < NUM_SENSORS)
+			*v4l2_subdev_state_get_format(sd_state,
+						      CAM_MUX_IDX_MIN) =
+				fmt->format;
 	} else {
 		priv->fmt[fmt->pad].pad = fmt->pad;
-		priv->fmt[fmt->pad].format.code = fmt->format.code;
-		priv->fmt[fmt->pad].format.width = fmt->format.width;
-		priv->fmt[fmt->pad].format.height = fmt->format.height;
+		priv->fmt[fmt->pad].format = fmt->format;
+		if (fmt->pad < NUM_SENSORS) {
+			priv->fmt[CAM_MUX_IDX_MIN].pad = CAM_MUX_IDX_MIN;
+			priv->fmt[CAM_MUX_IDX_MIN].format = fmt->format;
+		}
 	}
 
 	return 0;
@@ -539,6 +559,9 @@ static int seninf_get_fmt(struct v4l2_subdev *sd,
 			  struct v4l2_subdev_format *fmt)
 {
 	struct mtk_seninf *priv = container_of(sd, struct mtk_seninf, subdev);
+
+	if (fmt->pad >= NUM_PADS)
+		return -EINVAL;
 
 	if (fmt->which == V4L2_SUBDEV_FORMAT_TRY) {
 		fmt->format = *v4l2_subdev_state_get_format(sd_state, fmt->pad);
@@ -561,12 +584,12 @@ static int seninf_enum_mbus_code(struct v4l2_subdev *sd,
 				 struct v4l2_subdev_state *sd_state,
 				 struct v4l2_subdev_mbus_code_enum *code)
 {
-	struct mtk_seninf *priv = container_of(sd, struct mtk_seninf, subdev);
-
+	(void)sd;
 	(void)sd_state;
-	if (code->index >= NUM_PADS)
+	if (code->pad >= NUM_PADS ||
+	    code->index >= ARRAY_SIZE(mtk_seninf_mbus_codes))
 		return -EINVAL;
-	code->code = priv->fmt[code->index].format.code;
+	code->code = mtk_seninf_mbus_codes[code->index];
 
 	return 0;
 }

@@ -68,7 +68,8 @@ This builds `mtk_seninf.ko`, `mtk-cam-isp.ko`, `ov8856.ko`, `ov02a10.ko`, `dw976
 
 A reproducible postmarketOS package definition lives in `packaging/linux-postmarketos-mediatek-mt81/` (`APKBUILD`, `pkg-build.config`, and `pmaports` `v26.06` MT8183 fixes `mt8183-fix-bluetooth.patch` + `mtk-pmdomain.patch`), building a complete signed APK with `Image.gz`, full ZSTD modules (with `vmlinux` `Module.symvers`), and DTBs:
 
-- **Built & signed artifact**: `dist/linux-postmarketos-mediatek-mt81-6.18.36-r3.apk` (also staged in `/home/user/packages/user/aarch64/` on the tablet)
+- **Built & signed kernel artifact**: `dist/linux-postmarketos-mediatek-mt81-6.18.36-r6.apk` (also staged in `/home/user/packages/user/aarch64/` on the tablet)
+- **Userspace `libcamera` + `SoftwareIsp` patch**: `packaging/libcamera/0005-libcamera-simple-Enable-softISP-for-mtk-cam-p1.patch` (rebuilt Nura `v25.12` `libcamera-99990.6.0-r1` packages staged in `dist/libcamera-r1/` for `SimplePipeline` + PipeWire `libspa-libcamera` / GNOME Snapshot)
 - **Trusted key**: signed by `user-6a45bdcc.rsa.pub` (`/etc/apk/keys/user-6a45bdcc.rsa.pub` is already installed; `apk verify` passes)
 
 ### Installing or Rolling Back on the Tablet (Not Executed Automatically)
@@ -76,7 +77,7 @@ A reproducible postmarketOS package definition lives in `packaging/linux-postmar
 To install the custom package and regenerate `initramfs` + Depthcharge `vmlinuz.kpart`:
 
 ```sh
-sudo apk add /home/user/packages/user/aarch64/linux-postmarketos-mediatek-mt81-6.18.36-r3.apk
+sudo apk add /home/user/packages/user/aarch64/linux-postmarketos-mediatek-mt81-6.18.36-r6.apk
 sudo postmarketos-mkinitfs
 ```
 
