@@ -55,7 +55,7 @@ diff --git a/drivers/media/platform/mediatek/isp/isp_50/cam/mtk_cam-hw.c b/drive
 new file mode 100644
 --- /dev/null
 +++ b/drivers/media/platform/mediatek/isp/isp_50/cam/mtk_cam-hw.c
-@@ -0,0 +1,736 @@
+@@ -0,0 +1,739 @@
 +// SPDX-License-Identifier: GPL-2.0
 +//
 +// Copyright (c) 2019 MediaTek Inc.
@@ -746,6 +746,8 @@ new file mode 100644
 +	/* Initialize the v4l2 common part */
 +	ret = mtk_cam_dev_init(pdev, &p1_dev->cam_dev);
 +	if (ret) {
++		pm_runtime_dont_use_autosuspend(dev);
++		pm_runtime_disable(dev);
 +		isp_teardown_scp_rproc(p1_dev);
 +		return ret;
 +	}
@@ -760,6 +762,7 @@ new file mode 100644
 +
 +	mtk_cam_dev_cleanup(&p1_dev->cam_dev);
 +	pm_runtime_dont_use_autosuspend(dev);
++	pm_runtime_suspend(dev);
 +	pm_runtime_disable(dev);
 +	dma_unmap_resource(dev, p1_dev->composer_iova,
 +			   MTK_ISP_COMPOSER_MEM_SIZE, DMA_BIDIRECTIONAL,
@@ -4634,7 +4637,7 @@ new file mode 100644
 +	struct device *dev = &pdev->dev;
 +	int i, ret;
 +
-+	dev_err(dev, "seninf probe +\n");
++	dev_dbg(dev, "seninf probe +\n");
 +
 +	priv = devm_kzalloc(dev, sizeof(struct mtk_seninf), GFP_KERNEL);
 +	if (!priv)
@@ -4679,7 +4682,7 @@ new file mode 100644
 +	ret = mtk_seninf_media_register(priv);
 +
 +	pm_runtime_enable(dev);
-+	dev_info(dev, "seninf probe -\n");
++	dev_dbg(dev, "seninf probe -\n");
 +
 +	return ret;
 +}

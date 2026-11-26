@@ -688,6 +688,8 @@ static int mtk_isp_probe(struct platform_device *pdev)
 	/* Initialize the v4l2 common part */
 	ret = mtk_cam_dev_init(pdev, &p1_dev->cam_dev);
 	if (ret) {
+		pm_runtime_dont_use_autosuspend(dev);
+		pm_runtime_disable(dev);
 		isp_teardown_scp_rproc(p1_dev);
 		return ret;
 	}
@@ -702,6 +704,7 @@ static void mtk_isp_remove(struct platform_device *pdev)
 
 	mtk_cam_dev_cleanup(&p1_dev->cam_dev);
 	pm_runtime_dont_use_autosuspend(dev);
+	pm_runtime_suspend(dev);
 	pm_runtime_disable(dev);
 	dma_unmap_resource(dev, p1_dev->composer_iova,
 			   MTK_ISP_COMPOSER_MEM_SIZE, DMA_BIDIRECTIONAL,

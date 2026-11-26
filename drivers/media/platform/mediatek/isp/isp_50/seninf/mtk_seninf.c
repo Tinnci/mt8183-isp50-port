@@ -916,7 +916,7 @@ static int seninf_probe(struct platform_device *pdev)
 	struct device *dev = &pdev->dev;
 	int i, ret;
 
-	dev_err(dev, "seninf probe +\n");
+	dev_dbg(dev, "seninf probe +\n");
 
 	priv = devm_kzalloc(dev, sizeof(struct mtk_seninf), GFP_KERNEL);
 	if (!priv)
@@ -961,7 +961,7 @@ static int seninf_probe(struct platform_device *pdev)
 	ret = mtk_seninf_media_register(priv);
 
 	pm_runtime_enable(dev);
-	dev_info(dev, "seninf probe -\n");
+	dev_dbg(dev, "seninf probe -\n");
 
 	return ret;
 }
