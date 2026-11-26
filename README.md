@@ -1,17 +1,21 @@
 # MT8183 ISP50 & Krane Camera Forward-Port
 
-Self-contained kernel patch series and driver forward-port bringing MediaTek's out-of-tree `chromeos-5.10` **MT8183 ISP50 P1 + SENINF** stack (`mtk_seninf`, `mtk-cam-isp`) and **Lenovo Chromebook Duet (`google,krane-sku0`) front/rear camera Devicetree nodes** onto modern mainline Linux.
+Self-contained kernel patch series, driver forward-port, and `libcamera` SoftISP enablement bringing MediaTek's out-of-tree `chromeos-5.10` **MT8183 ISP50 P1 + SENINF** stack (`mtk_seninf`, `mtk-cam-isp`) and **Lenovo Chromebook Duet (`google,krane-sku0`) front/rear cameras** onto modern mainline Linux and **Nura** (formerly postmarketOS).
 
-The **exact same 4-patch series** applies cleanly and has been compile-verified on both:
+### Verified Hardware Status (Lenovo Chromebook Duet / `mt8183-kukui-krane-sku0`)
 
-1. **postmarketOS `mt81` kernel (`linux-6.18.36`)** using the live device config (`config/base-mt81.config` copied from `/boot/config`), allowing smooth upgrading/switching without maintaining two branches.
-2. **Latest mainline (`linux-7.4-rc4`)** (`v7.4-rc4`).
+- **Nura / postmarketOS `mt81` kernel (`linux-6.18.36-mt81` `r6`) + `libcamera` SoftISP + PipeWire**:
+  - **Rear camera (`ov8856` 2-0010 + `dw9768` VCM 2-000c)**: Verified end-to-end live capture via `libcamera` `SimplePipeline` + `SoftwareIsp` (`3276x2464-ABGR8888/sRGB` at **~37.5 fps**), PipeWire (`libspa-libcamera`), WirePlumber, and GNOME Snapshot.
+  - **Front camera (`ov02a10` 4-003d)**: Verified end-to-end live capture via `libcamera` `SimplePipeline` + `SoftwareIsp` (`1596x1200-ABGR8888/sRGB` at **~30.0 fps**), PipeWire, and GNOME Snapshot.
+  - **Raw V4L2 Request API & non-request 8-bit Bayer capture**: Verified `mtk_seninf` -> `mtk-cam-p1` with `V4L2_CAP_IO_MC` media-bus format filtering, 10-bit sensor -> 8-bit hardware Bayer conversion, and internal non-request `VIDIOC_QBUF` jobs alongside the existing Request API path.
+- **Latest mainline (`linux-7.4-rc4`)**:
+  - Initial `0001`–`0004` patchset compile-verified on `v7.4-rc4`; the later `r6` non-request 8-bit Bayer SoftISP additions in `mtk_cam.c` are verified on `6.18.36` and queued for `linux-next` re-test.
 
 ---
 
 ## Hardware & Devicetree Notes (Krane `mt8183-kukui-krane`)
 
-On the Lenovo Chromebook Duet (`mt8183-kukui-krane-sku0`), mainline `6.18.36` / `7.4-rc4` already boots and runs `mt8183-kukui-krane-sku0.dtb` upstream (including `camsys`, `larb3`, `larb6`, `scp`, `mt6358` camera regulators `vcamio`/`vcamd`/`vcn18`/`vcama1`/`vcama2`, and `eeprom@50` / `eeprom@58`). What was missing upstream is the ISP50/SENINF SoC nodes, sensor nodes, and ISP50 P1 + SENINF drivers:
+On the Lenovo Chromebook Duet (`mt8183-kukui-krane-sku0`), mainline `6.18.36` / `7.4-rc4` already boots and runs `mt8183-kukui-krane-sku0.dtb` upstream (including `camsys`, `larb3`, `larb6`, `scp`, `mt6358` camera regulators `vcamio`/`vcamd`/`vcn18`/`vcama1`/`vcama2`, and `eeprom@50` / `eeprom@58`). This port adds the missing ISP50/SENINF SoC nodes, sensor nodes, and ISP50 P1 + SENINF drivers:
 
 - **Rear Camera**: `ovti,ov8856` on `&i2c2` (`0x10`), 4 MIPI lanes (`<1 2 3 4>`), clock `CLK_TOP_MUX_CAMTG` -> `CLK_TOP_UNIVP_192M_D8` (`CMMCLK0` / GPIO99), reset GPIO111, autofocus VCM `dongwoon,dw9768` (`0x0c`), connected to `seninf` `port@0`.
 - **Front Camera**: `ovti,ov02a10` on `&i2c4` (`0x3d`), 1 MIPI lane (`<1>`), clock `CLK_TOP_MUX_CAMTG2` -> `CLK_TOP_UNIVP_192M_D8` (`CMMCLK1` / GPIO100), `rotation = <180>`, powerdown GPIO107, reset GPIO109, connected to `seninf` `port@1`.
@@ -26,26 +30,30 @@ Key changes applied in `drivers/media/platform/mediatek/isp/isp_50/`:
 
 - `v4l2_async_subdev_nf_init()` + `v4l2_async_connection` + `v4l2_async_nf_add_fwnode_remote()` + `v4l2_async_nf_register()` (replacing removed `v4l2_async_notifier_*` / `v4l2_async_subdev`).
 - `v4l2_subdev_internal_ops.init_state` + `v4l2_subdev_state_get_format()` + `v4l2_subdev_lock_and_get_active_state()` (`init_cfg` and `v4l2_subdev_get_try_format` removed in mainline).
-- Dual-version `seninf_set_fmt()` guarded by `#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)` for the `const struct v4l2_subdev_client_info *ci` parameter added after `6.18`.
+- Dual-version guards using `#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)` for `seninf_set_fmt()` (`const struct v4l2_subdev_client_info *ci`) and `mtk_cam.c` (`vb2_ops` / `media_entity_is_streaming`) where post-6.18 APIs changed; `scripts/export-upstream.sh` strips those `#if` blocks automatically per target.
 - `media_pipeline_start(&node->vdev_pad, ...)` / `media_pipeline_stop(&node->vdev_pad)`, `cam->pipeline.start_count`, and `media_entity_is_streaming()` (replacing removed `entity->stream_count`, `pipeline.streaming_count`, and entity-based `media_pipeline_*`).
 - `vb2_ops` updated to remove `.wait_prepare` / `.wait_finish` and set `vbq->min_queued_buffers = 0`.
+- Non-request `VIDIOC_QBUF` internal job path (`req->is_internal` + `refcount_t`), `mtk_seninf` sink->pad4 format propagation, `mtk-cam-p1` pass-through subdev `.pad` / `.internal_ops` (`10-bit` sink -> `8-bit` source), hardware 8-bit Bayer `BA81` capture, and `V4L2_CAP_IO_MC` + `f->mbus_code` enumeration filtering for `libcamera` `SimplePipeline`.
 - `platform_driver.remove` returning `void`, modern `DEFINE_RUNTIME_DEV_PM_OPS` / `SYSTEM_SLEEP_PM_OPS` + `pm_ptr()`, `dma_map_resource()` / `dma_unmap_resource()`, `snprintf(sd->name, sizeof(sd->name), ...)`, and non-legacy workqueue format specifier in `alloc_workqueue`.
 
 ---
 
 ## Repository Layout
 
-- `patches/0001-media-uapi-add-mtk-isp50-formats.patch` — `V4L2_PIX_FMT_MTISP_*` & `V4L2_META_FMT_MTISP_*` FourCCs in `include/uapi/linux/videodev2.h`.
+- `LICENSE` — GNU General Public License v2.0 (`GPL-2.0-only`).
+- `patches/0001-media-uapi-add-mtk-isp50-formats.patch` — `V4L2_PIX_FMT_MTISP_*` & `V4L2_META_FMT_MTISP_*` FourCCs in `include/uapi/linux/videodev2.h` + `v4l2-ioctl.c` descriptions.
 - `patches/0002-media-mediatek-wire-isp50.patch` — Kconfig & Makefile wiring in `drivers/media/platform/mediatek/`.
 - `patches/0003-arm64-dts-mediatek-mt8183-krane-cameras.patch` — `camisp`, `seninf`, pinmux, `ov8856`, `dw9768`, and `ov02a10` DTS nodes across `mt8183.dtsi`, `mt8183-kukui.dtsi`, and `mt8183-kukui-krane.dtsi`.
 - `patches/0004-media-mediatek-add-isp50-isp-pass1-seninf.patch` — Complete ISP50 SENINF + Pass-1 driver tree (`drivers/media/platform/mediatek/isp/isp_50/`).
 - `drivers/media/platform/mediatek/isp/isp_50/` — Unpacked driver source matching patch `0004`.
-- `config/base-mt81.config` — Base postmarketOS `mt81` config snapshot (`/boot/config` from `6.18.36-mt81`).
+- `config/base-mt81.config` — Base Nura/postmarketOS `mt81` config snapshot (`/boot/config` from `6.18.36-mt81`).
 - `config/krane-camera.config` — Kconfig fragment enabling `VIDEO_MEDIATEK_SENINF`, `VIDEO_MEDIATEK_ISP_PASS1`, `VIDEO_OV8856`, `VIDEO_OV02A10`, `VIDEO_DW9768`, and VB2 DMA-contig/vmalloc.
-- `upstream/nura-pmaports/` — Cleaned 6.18 patchset and Kconfig fragment exported for Nura (`gitlab.nura.eco/nura/pmaports`).
-- `upstream/linux-mainline/` — Clean Linux 7.x RFC patch series (`0000`–`0006`) + DT binding YAML schemas exported for `linux-media` / `linux-mediatek`.
+- `packaging/linux-postmarketos-mediatek-mt81/` — Reproducible Alpine/Nura `APKBUILD` + `pkg-build.config` + `mt8183-fix-bluetooth.patch` + `mtk-pmdomain.patch`.
+- `packaging/libcamera/0005-libcamera-simple-Enable-softISP-for-mtk-cam-p1.patch` — `libcamera` `SimplePipeline` + `SoftwareIsp` enablement patch for `mtk-cam-p1`.
+- `upstream/nura-pmaports/` — Cleaned 6.18 kernel patchset (`0001`–`0004`), Kconfig fragment, and `libcamera` SoftISP patch (`0005`) exported for Nura (`gitlab.nura.eco/nura/pmaports`).
+- `upstream/linux-mainline/` — Cleaned Linux 7.x RFC patch series (`0000`–`0006`) + DT binding YAML schemas exported for `linux-media` / `linux-mediatek`.
 - `scripts/apply-and-build.sh` — Applies `0001`–`0004` to a clean kernel source tree and builds the 5 modules + `mt8183-kukui-krane-sku0.dtb`.
-- `scripts/build-apk-container.sh` — Builds the signed postmarketOS/Nura APK natively on macOS Apple Silicon using Apple's `container` CLI (`--sign-on ha` to re-sign with the tablet's trusted key).
+- `scripts/build-apk-container.sh` — Builds the signed Nura/postmarketOS kernel APK locally on macOS Apple Silicon using Apple's `container` CLI (`--sign-on <ssh-host>` to re-sign with your tablet's `abuild` key).
 - `scripts/export-upstream.sh` — Regenerates `upstream/nura-pmaports/` and `upstream/linux-mainline/` from the tracked sources and patches.
 
 ---
@@ -60,31 +68,65 @@ Extract `linux-6.18.36` or `linux-7.4-rc4` into a case-sensitive Linux filesyste
 
 This builds `mtk_seninf.ko`, `mtk-cam-isp.ko`, `ov8856.ko`, `ov02a10.ko`, `dw9768.ko`, and `arch/arm64/boot/dts/mediatek/mt8183-kukui-krane-sku0.dtb` cleanly without modifying `/boot` or `/lib/modules`.
 
-> **Userspace note**: ChromeOS's proprietary `cros-camera-hal-mt8183` 3A HAL binaries only target glibc/Android HAL3/Mojo, whereas postmarketOS musl targets `libcamera` (`SoftISP` / `simple` pipeline) consuming raw Bayer frames captured via `mtk_seninf` + `mtk-cam-isp`.
+> **Userspace note**: ChromeOS's proprietary `cros-camera-hal-mt8183` 3A HAL binaries only target glibc/Android HAL3/Mojo, whereas Nura/postmarketOS musl targets `libcamera` (`SimplePipeline` + `SoftwareIsp`) consuming 8-bit Bayer frames captured via `mtk_seninf` + `mtk-cam-isp`.
 
 ---
 
-## Full postmarketOS Kernel + Modules APK Package
+## Full Nura / postmarketOS Kernel + `libcamera` APK Build
 
-A reproducible postmarketOS package definition lives in `packaging/linux-postmarketos-mediatek-mt81/` (`APKBUILD`, `pkg-build.config`, and `pmaports` `v26.06` MT8183 fixes `mt8183-fix-bluetooth.patch` + `mtk-pmdomain.patch`), building a complete signed APK with `Image.gz`, full ZSTD modules (with `vmlinux` `Module.symvers`), and DTBs:
+A reproducible package definition lives in `packaging/linux-postmarketos-mediatek-mt81/` alongside `packaging/libcamera/0005-libcamera-simple-Enable-softISP-for-mtk-cam-p1.patch`.
 
-- **Built & signed kernel artifact**: `dist/linux-postmarketos-mediatek-mt81-6.18.36-r6.apk` (also staged in `/home/user/packages/user/aarch64/` on the tablet)
-- **Userspace `libcamera` + `SoftwareIsp` patch**: `packaging/libcamera/0005-libcamera-simple-Enable-softISP-for-mtk-cam-p1.patch` (rebuilt Nura `v25.12` `libcamera-99990.6.0-r1` packages staged in `dist/libcamera-r1/` for `SimplePipeline` + PipeWire `libspa-libcamera` / GNOME Snapshot)
-- **Trusted key**: signed by `user-6a45bdcc.rsa.pub` (`/etc/apk/keys/user-6a45bdcc.rsa.pub` is already installed; `apk verify` passes)
+To build `linux-postmarketos-mediatek-mt81-6.18.36-r6.apk` locally on Apple Silicon macOS via Apple's `container` CLI:
 
-### Installing or Rolling Back on the Tablet (Not Executed Automatically)
+```bash
+./scripts/build-apk-container.sh
+```
 
-To install the custom package and regenerate `initramfs` + Depthcharge `vmlinuz.kpart`:
+Optional environment overrides:
+- `ALPINE_MIRROR="https://mirrors.example.org/alpine"` — override `https://dl-cdn.alpinelinux.org/alpine` inside the build container.
+- `KERNEL_MIRROR="https://mirrors.example.org/linux/kernel"` — override `https://cdn.kernel.org/pub/linux/kernel` for fetching `linux-6.18.36.tar.xz`.
+- `--sign-on <ssh-host>` — re-sign the built APK with your own `abuild` private key stored on `<ssh-host>` (`/home/user/.abuild/*.rsa`, matching the trusted `.rsa.pub` installed under `/etc/apk/keys/`).
+
+### Installing or Rolling Back on the Tablet
+
+To install locally built, `abuild`-signed APKs and regenerate `initramfs` + Depthcharge `vmlinuz.kpart`:
 
 ```sh
 sudo apk add /home/user/packages/user/aarch64/linux-postmarketos-mediatek-mt81-6.18.36-r6.apk
+sudo apk add /home/user/packages/user/aarch64/libcamera-*.apk
 sudo postmarketos-mkinitfs
 ```
 
-To roll back to the stock postmarketOS kernel package:
+To roll back to the stock distro packages:
 
 ```sh
 sudo apk add linux-postmarketos-mediatek-mt81=6.18.36-r1
 sudo postmarketos-mkinitfs
 ```
 
+---
+
+## Upstreaming Roadmap
+
+1. **Nura (`https://gitlab.nura.eco/nura/pmaports`)** — Register an account on `gitlab.nura.eco`, fork `nura/pmaports`, and submit two focused Merge Requests using `upstream/nura-pmaports/`:
+   - `device/community/linux-postmarketos-mediatek-mt81`: patches `0001`–`0004` + `config-mt8183-camera.fragment`
+   - `temp/libcamera`: `0005-libcamera-simple-Enable-softISP-for-mtk-cam-p1.patch`
+   Validate both with `pmbootstrap checksum`, `pmbootstrap build`, and `pmbootstrap lint`, include real-hardware test results, and follow Nura's AI-assistance disclosure policy.
+2. **Linux Mainline (`linux-media@vger.kernel.org` / `linux-mediatek@lists.infradead.org`)** — Before sending `upstream/linux-mainline/` as an `[RFC PATCH 0/6]` series via `git send-email` or `b4`:
+   - Regenerate patches with your real name and reachable email (Linux DCO rules forbid `@users.noreply.github.com`):
+     ```bash
+     UPSTREAM_AUTHOR_NAME="Your Real Name" \
+     UPSTREAM_AUTHOR_EMAIL="you@example.com" \
+     UPSTREAM_SIGNOFF=1 ./scripts/export-upstream.sh
+     ```
+   - Restore/preserve original MediaTek commit authorship and trailers (`From:` / `Co-developed-by:` / `Signed-off-by:`) on ported `isp_50` patches, keeping your `Signed-off-by:` at the bottom.
+   - Add V4L2 UAPI format documentation under `Documentation/userspace-api/media/v4l/`, pass `make dt_binding_check`, add a `MAINTAINERS` entry, re-test building on `linux-next`, and disclose AI-assisted work per `Documentation/process/coding-assistants.rst`.
+3. **`libcamera` (`libcamera-devel@lists.libcamera.org`)** — Submit `0005-libcamera-simple-Enable-softISP-for-mtk-cam-p1.patch` with real-name DCO `Signed-off-by:` once the kernel driver is upstream or under active `linux-media` review.
+
+---
+
+## License, Provenance & Credits
+
+- **License**: `GPL-2.0-only` (see [`LICENSE`](LICENSE)); devicetree schema templates in `upstream/linux-mainline/` use `(GPL-2.0-only OR BSD-2-Clause)`.
+- **Original driver & hardware support**: MediaTek Inc. (`Copyright (c) 2019 MediaTek Inc.`, including `mtk_seninf` by `Louis Kuo <louis.kuo@mediatek.com>`) from ChromiumOS `chromeos-5.10`.
+- **Distribution packaging base**: Nura / postmarketOS `linux-postmarketos-mediatek-mt81` and `temp/libcamera` packaging.

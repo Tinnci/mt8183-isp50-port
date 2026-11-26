@@ -4,6 +4,14 @@ This RFC series introduces the MediaTek MT8183 ISP50 MIPI CSI-2 receiver
 (SENINF) and Pass 1 raw/metadata ISP driver (camisp), device tree bindings,
 and board enablement for the Lenovo Chromebook Duet (mt8183-kukui-krane-sku0).
 
+Provenance & attribution:
+  The isp_50 driver stack originates from MediaTek's chromeos-5.10 kernel
+  (Copyright (c) 2019 MediaTek Inc.; mtk_seninf authored by Louis Kuo
+  <louis.kuo@mediatek.com>) and has been forward-ported to modern mainline
+  V4L2/Media-Controller APIs. Before emailing this RFC to linux-media,
+  preserve original MediaTek From:/Co-developed-by:/Signed-off-by: trailers
+  and add your own real-name DCO Signed-off-by:.
+
 Summary of patches:
   1/6  media: uapi: add MediaTek ISP50 pixel and metadata formats
   2/6  dt-bindings: media: add MT8183 camisp and seninf schemas
@@ -14,15 +22,22 @@ Summary of patches:
 
 Hardware verification (Lenovo Chromebook Duet / mt8183-kukui-krane-sku0):
   - Rear camera: ov8856 (2-0010, 4-lane D-PHY) + dw9768 VCM (2-000c)
-    streaming 1632x1224 SBGGR10 frames via V4L2 Request API (MT_SYSIRQ 255)
-  - Front camera: ov02a10 (4-003d, 1-lane D-PHY) streaming 1600x1200 SRGGB10
-    frames via V4L2 Request API
-  - Verified runtime PM / CAMSYS clock gating balance across repeated streams
+    streaming via V4L2 Request API (MT_SYSIRQ 255) and via non-request
+    8-bit Bayer capture through libcamera SimplePipeline + SoftwareIsp
+    (3276x2464 ABGR8888 at ~37.5 fps).
+  - Front camera: ov02a10 (4-003d, 1-lane D-PHY) streaming via V4L2
+    Request API and via libcamera SimplePipeline + SoftwareIsp
+    (1596x1200 ABGR8888 at ~30.0 fps).
+  - Verified runtime PM / CAMSYS clock gating balance across repeated streams.
 
-Known RFC / upstreaming review items before non-RFC submission:
-  1. Document new V4L2_PIX_FMT_MTISP_* and V4L2_META_FMT_MTISP_* formats in
+Pre-submission checklist (before emailing linux-media / linux-mediatek):
+  1. Re-export with your real name and reachable email (no noreply address):
+       UPSTREAM_AUTHOR_NAME="Your Real Name" \
+       UPSTREAM_AUTHOR_EMAIL="you@example.com" \
+       UPSTREAM_SIGNOFF=1 ./scripts/export-upstream.sh
+     and restore/preserve original MediaTek commit trailers (From / Co-developed-by / Signed-off-by).
+  2. Document V4L2_PIX_FMT_MTISP_* and V4L2_META_FMT_MTISP_* formats under
      Documentation/userspace-api/media/v4l/.
-  2. Review/validate DT schemas with `make dt_binding_check` and review
-     `camisp` SCP IPI ABI with linux-media maintainers.
-  3. On mt8183, camtg_parents only offers 24 MHz (CLK_TOP_UNIVP_192M_D8),
-     not 19.2 MHz, which triggers a non-fatal ov8856 external clock rate warning.
+  3. Validate DT schemas with `make dt_binding_check`, add a MAINTAINERS
+     entry, and re-test compilation against linux-next / media/next.
+  4. Disclose AI-assisted tooling per Documentation/process/coding-assistants.rst.

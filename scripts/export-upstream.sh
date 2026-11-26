@@ -1,26 +1,56 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Export cleaned patchsets for Nura (pmaports) and Linux mainline (RFC).
+#
+# Optional environment variables:
+#   UPSTREAM_AUTHOR_NAME   Override From/maintainer name (default: git config user.name, fallback: Tinnci)
+#   UPSTREAM_AUTHOR_EMAIL  Override From/maintainer email (default: git config user.email, fallback: noreply)
+#   UPSTREAM_SIGNOFF       Set to 1 to append DCO Signed-off-by trailers (requires a real email, not noreply)
+
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PORT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 NURA_DIR="${PORT_DIR}/upstream/nura-pmaports"
 MAINLINE_DIR="${PORT_DIR}/upstream/linux-mainline"
 
+DEFAULT_NAME="$(git -C "${PORT_DIR}" config user.name 2>/dev/null || echo "Tinnci")"
+DEFAULT_EMAIL="$(git -C "${PORT_DIR}" config user.email 2>/dev/null || echo "23432137+Tinnci@users.noreply.github.com")"
+
+UPSTREAM_AUTHOR_NAME="${UPSTREAM_AUTHOR_NAME:-${DEFAULT_NAME}}"
+UPSTREAM_AUTHOR_EMAIL="${UPSTREAM_AUTHOR_EMAIL:-${DEFAULT_EMAIL}}"
+UPSTREAM_SIGNOFF="${UPSTREAM_SIGNOFF:-0}"
+
+if [ "${UPSTREAM_SIGNOFF}" = "1" ]; then
+	if [[ "${UPSTREAM_AUTHOR_EMAIL}" == *@users.noreply.github.com ]]; then
+		echo "Error: UPSTREAM_SIGNOFF=1 requires a real, reachable email address." >&2
+		echo "Linux mainline and libcamera DCO rules forbid @users.noreply.github.com in Signed-off-by." >&2
+		echo "Re-run with: UPSTREAM_AUTHOR_NAME=\"Your Name\" UPSTREAM_AUTHOR_EMAIL=\"you@example.com\" UPSTREAM_SIGNOFF=1 $0" >&2
+		exit 1
+	fi
+fi
+
 rm -rf "${NURA_DIR}" "${MAINLINE_DIR}"
 mkdir -p "${NURA_DIR}" "${MAINLINE_DIR}"
 
+export UPSTREAM_AUTHOR_NAME UPSTREAM_AUTHOR_EMAIL UPSTREAM_SIGNOFF
+
 python3 - "${PORT_DIR}" "${NURA_DIR}" "${MAINLINE_DIR}" << 'PY'
-import pathlib, re, shutil, sys
+import os, pathlib, re, sys
 
 port = pathlib.Path(sys.argv[1])
 nura = pathlib.Path(sys.argv[2])
 mainline = pathlib.Path(sys.argv[3])
 
+author_name = os.environ["UPSTREAM_AUTHOR_NAME"]
+author_email = os.environ["UPSTREAM_AUTHOR_EMAIL"]
+add_signoff = os.environ.get("UPSTREAM_SIGNOFF", "0") == "1"
+author_line = f"{author_name} <{author_email}>"
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 def strip_version_ifdef(text: str, target: str) -> str:
-    """Resolve LINUX_VERSION_CODE guards in mtk_seninf.c cleanly for target ('6.18' or '7.x')."""
+    """Resolve LINUX_VERSION_CODE guards in mtk_seninf.c / mtk_cam.c for target ('6.18' or '7.x')."""
     lines = text.splitlines()
     out = []
     i = 0
@@ -29,7 +59,6 @@ def strip_version_ifdef(text: str, target: str) -> str:
             i += 1
             continue
         if lines[i].strip() == "#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)":
-            # Gather if-branch and else-branch up to #endif
             if_branch = []
             else_branch = []
             in_else = False
@@ -48,6 +77,23 @@ def strip_version_ifdef(text: str, target: str) -> str:
         out.append(lines[i])
         i += 1
     return "\n".join(out) + "\n"
+
+def format_patch_identity(patch_text: str) -> str:
+    """Update From: header and optionally insert Signed-off-by: before the first --- separator."""
+    text = re.sub(r'^From: .*$', f"From: {author_line}", patch_text, count=1, flags=re.M)
+    if not add_signoff:
+        return text
+
+    lines = text.splitlines()
+    sob = f"Signed-off-by: {author_line}"
+    for idx, line in enumerate(lines):
+        if line == "---":
+            if idx > 0 and lines[idx - 1] == sob:
+                break
+            insert_lines = [sob] if (idx > 0 and lines[idx - 1].startswith("Signed-off-by:")) else ["", sob]
+            lines = lines[:idx] + insert_lines + lines[idx:]
+            break
+    return "\n".join(lines) + "\n"
 
 def make_new_file_diff(rel_path: str, content: str) -> list[str]:
     lines = content.splitlines()
@@ -82,26 +128,28 @@ isp_root = port / "drivers/media/platform/mediatek/isp/isp_50"
 all_isp_files = sorted(f for f in isp_root.rglob("*") if f.is_file())
 
 # ===========================================================================
-# 1. upstream/nura-pmaports (targeting linux-postmarketos-mediatek-mt81 6.18.x)
+# 1. upstream/nura-pmaports (targeting linux-postmarketos-mediatek-mt81 6.18.x + temp/libcamera)
 # ===========================================================================
 for name in [
     "0001-media-uapi-add-mtk-isp50-formats.patch",
     "0002-media-mediatek-wire-isp50.patch",
     "0003-arm64-dts-mediatek-mt8183-krane-cameras.patch",
 ]:
-    shutil.copy2(port / "patches" / name, nura / name)
+    (nura / name).write_text(format_patch_identity((port / "patches" / name).read_text()))
 
 # Clean 0004 for Linux 6.18 (no LINUX_VERSION_CODE ifdefs)
 nura_0004 = [
-    "From: Tinnci <23432137+Tinnci@users.noreply.github.com>",
+    f"From: {author_line}",
     "Subject: [PATCH] media: mediatek: add MT8183 ISP50 Pass 1 and SENINF drivers",
     "",
     "Add the MediaTek MT8183 ISP50 SENINF CSI-2 receiver (mtk_seninf) and",
     "Pass 1 raw/metadata ISP driver (mtk-cam-isp) backed by the SCP",
     "composer firmware.",
     "",
-    "This export targets Nura (postmarketOS) linux-postmarketos-mediatek-mt81",
-    "on Linux 6.18 with kernel-version compatibility guards stripped.",
+    "Provenance: Forward-ported from MediaTek's chromeos-5.10 isp_50 stack",
+    "(Copyright (c) 2019 MediaTek Inc.; mtk_seninf originally authored by",
+    "Louis Kuo <louis.kuo@mediatek.com>) onto Linux 6.18 with version guards",
+    "stripped for Nura (postmarketOS) linux-postmarketos-mediatek-mt81.",
     "---",
 ]
 for f in all_isp_files:
@@ -110,7 +158,9 @@ for f in all_isp_files:
     if f.name in ("mtk_seninf.c", "mtk_cam.c"):
         text = strip_version_ifdef(text, "6.18")
     nura_0004.extend(make_new_file_diff(rel, text))
-(nura / "0004-media-mediatek-add-isp50-isp-pass1-seninf.patch").write_text("\n".join(nura_0004) + "\n")
+(nura / "0004-media-mediatek-add-isp50-isp-pass1-seninf.patch").write_text(
+    format_patch_identity("\n".join(nura_0004) + "\n")
+)
 
 # Clean Kconfig fragment (strip sandbox-only overrides)
 cfg_lines = []
@@ -124,13 +174,18 @@ while cfg_lines and not cfg_lines[-1].strip():
 
 libcam_patch = port / "packaging/libcamera/0005-libcamera-simple-Enable-softISP-for-mtk-cam-p1.patch"
 if libcam_patch.is_file():
-    shutil.copy2(libcam_patch, nura / libcam_patch.name)
+    (nura / libcam_patch.name).write_text(format_patch_identity(libcam_patch.read_text()))
 
-(nura / "README.md").write_text("""# Nura (`pmaports`) Contribution Package: `linux-postmarketos-mediatek-mt81`
+(nura / "README.md").write_text("""# Nura (`pmaports`) Contribution Package
 
-This directory contains the clean patchset and Kconfig fragment exported for
-**Nura** (formerly postmarketOS) targeting
-`device/community/linux-postmarketos-mediatek-mt81` on `https://gitlab.nura.eco/nura/pmaports`.
+This directory contains the cleaned patchsets and Kconfig fragment exported for
+**Nura** (formerly postmarketOS) on `https://gitlab.nura.eco/nura/pmaports`.
+Split submissions into **two focused Merge Requests**:
+
+1. **`device/community/linux-postmarketos-mediatek-mt81`** — MT8183 ISP50 + Krane camera kernel support
+2. **`temp/libcamera`** — Enable `SimplePipelineHandler` + `SoftwareIsp` for `mtk-cam-p1`
+
+---
 
 ## Contents
 - `0001-media-uapi-add-mtk-isp50-formats.patch` — MTISP Bayer/Full-G pixel & metadata formats + `v4l2-ioctl.c` descriptions
@@ -138,8 +193,11 @@ This directory contains the clean patchset and Kconfig fragment exported for
 - `0003-arm64-dts-mediatek-mt8183-krane-cameras.patch` — `camisp`/`seninf` in `mt8183.dtsi`, pins in `mt8183-kukui.dtsi`, OV8856+DW9768 & OV02A10 on `mt8183-kukui-krane.dtsi`
 - `0004-media-mediatek-add-isp50-isp-pass1-seninf.patch` — Clean Linux 6.18 `mtk_seninf` + `mtk-cam-isp` drivers (no `LINUX_VERSION_CODE` ifdefs)
 - `config-mt8183-camera.fragment` — Kconfig options to merge into `config-postmarketos-mediatek-mt81.aarch64`
+- `0005-libcamera-simple-Enable-softISP-for-mtk-cam-p1.patch` — `temp/libcamera` SoftISP enablement patch matching Nura's `0001`–`0004` pattern
 
-## Merging into `pmaports` (`gitlab.nura.eco/nura/pmaports`)
+---
+
+## MR 1: `device/community/linux-postmarketos-mediatek-mt81`
 1. Copy `0001`–`0004` into `device/community/linux-postmarketos-mediatek-mt81/`.
 2. Add the 4 patch filenames to `source="..."` in `device/community/linux-postmarketos-mediatek-mt81/APKBUILD` (keeping Nura's `pkgver` and bumping `pkgrel`).
 3. Merge `config-mt8183-camera.fragment` into `config-postmarketos-mediatek-mt81.aarch64` (using `./scripts/kconfig/merge_config.sh` + `pmbootstrap kconfig edit linux-postmarketos-mediatek-mt81`).
@@ -149,7 +207,28 @@ This directory contains the clean patchset and Kconfig fragment exported for
    pmbootstrap build linux-postmarketos-mediatek-mt81 --arch=aarch64 --force
    pmbootstrap lint linux-postmarketos-mediatek-mt81
    ```
-5. Note on runtime firmware: Lenovo Chromebook Duet (`google-kukui`) already loads `kukui_scp` firmware from `firmware-google-kukui` / linux-firmware SCP path; verify `mtk-scp` boots before opening `/dev/video*`.
+5. Runtime firmware note: Lenovo Chromebook Duet (`google-kukui`) already loads `kukui_scp` firmware from `firmware-google-kukui` / linux-firmware SCP path; verify `mtk-scp` boots before opening `/dev/video*`.
+
+---
+
+## MR 2: `temp/libcamera`
+1. Copy `0005-libcamera-simple-Enable-softISP-for-mtk-cam-p1.patch` into `temp/libcamera/` (after Nura's existing `0001`–`0004` SoftISP patches).
+2. Add it to `source="..."` in `temp/libcamera/APKBUILD` and bump `pkgrel`.
+3. Update checksums and validate:
+   ```sh
+   pmbootstrap checksum libcamera
+   pmbootstrap build libcamera --arch=aarch64 --force
+   pmbootstrap lint libcamera
+   ```
+
+---
+
+## Hardware Verification & Submission Notes
+- **Hardware verified (`google-kukui` / `mt8183-kukui-krane-sku0`)**:
+  - `cam -l` discovers both `ov8856` (rear) and `ov02a10` (front)
+  - Live `libcamera` SoftISP captures: `ov8856` `3276x2464-ABGR8888/sRGB` (~37.5 fps) and `ov02a10` `1596x1200-ABGR8888/sRGB` (~30 fps)
+  - PipeWire (`libspa-libcamera`) / WirePlumber / GNOME Snapshot expose both cameras automatically
+- **Account & policy**: Submit via a registered `https://gitlab.nura.eco` account (manual approval), and follow Nura's community contribution guidelines (including disclosing any AI-assisted work alongside your hardware test details).
 """)
 
 # ===========================================================================
@@ -163,6 +242,14 @@ This RFC series introduces the MediaTek MT8183 ISP50 MIPI CSI-2 receiver
 (SENINF) and Pass 1 raw/metadata ISP driver (camisp), device tree bindings,
 and board enablement for the Lenovo Chromebook Duet (mt8183-kukui-krane-sku0).
 
+Provenance & attribution:
+  The isp_50 driver stack originates from MediaTek's chromeos-5.10 kernel
+  (Copyright (c) 2019 MediaTek Inc.; mtk_seninf authored by Louis Kuo
+  <louis.kuo@mediatek.com>) and has been forward-ported to modern mainline
+  V4L2/Media-Controller APIs. Before emailing this RFC to linux-media,
+  preserve original MediaTek From:/Co-developed-by:/Signed-off-by: trailers
+  and add your own real-name DCO Signed-off-by:.
+
 Summary of patches:
   1/6  media: uapi: add MediaTek ISP50 pixel and metadata formats
   2/6  dt-bindings: media: add MT8183 camisp and seninf schemas
@@ -173,26 +260,34 @@ Summary of patches:
 
 Hardware verification (Lenovo Chromebook Duet / mt8183-kukui-krane-sku0):
   - Rear camera: ov8856 (2-0010, 4-lane D-PHY) + dw9768 VCM (2-000c)
-    streaming 1632x1224 SBGGR10 frames via V4L2 Request API (MT_SYSIRQ 255)
-  - Front camera: ov02a10 (4-003d, 1-lane D-PHY) streaming 1600x1200 SRGGB10
-    frames via V4L2 Request API
-  - Verified runtime PM / CAMSYS clock gating balance across repeated streams
+    streaming via V4L2 Request API (MT_SYSIRQ 255) and via non-request
+    8-bit Bayer capture through libcamera SimplePipeline + SoftwareIsp
+    (3276x2464 ABGR8888 at ~37.5 fps).
+  - Front camera: ov02a10 (4-003d, 1-lane D-PHY) streaming via V4L2
+    Request API and via libcamera SimplePipeline + SoftwareIsp
+    (1596x1200 ABGR8888 at ~30.0 fps).
+  - Verified runtime PM / CAMSYS clock gating balance across repeated streams.
 
-Known RFC / upstreaming review items before non-RFC submission:
-  1. Document new V4L2_PIX_FMT_MTISP_* and V4L2_META_FMT_MTISP_* formats in
+Pre-submission checklist (before emailing linux-media / linux-mediatek):
+  1. Re-export with your real name and reachable email (no noreply address):
+       UPSTREAM_AUTHOR_NAME="Your Real Name" \\
+       UPSTREAM_AUTHOR_EMAIL="you@example.com" \\
+       UPSTREAM_SIGNOFF=1 ./scripts/export-upstream.sh
+     and restore/preserve original MediaTek commit trailers (From / Co-developed-by / Signed-off-by).
+  2. Document V4L2_PIX_FMT_MTISP_* and V4L2_META_FMT_MTISP_* formats under
      Documentation/userspace-api/media/v4l/.
-  2. Review/validate DT schemas with `make dt_binding_check` and review
-     `camisp` SCP IPI ABI with linux-media maintainers.
-  3. On mt8183, camtg_parents only offers 24 MHz (CLK_TOP_UNIVP_192M_D8),
-     not 19.2 MHz, which triggers a non-fatal ov8856 external clock rate warning.
+  3. Validate DT schemas with `make dt_binding_check`, add a MAINTAINERS
+     entry, and re-test compilation against linux-next / media/next.
+  4. Disclose AI-assisted tooling per Documentation/process/coding-assistants.rst.
 """)
 
 # 0001-media-uapi-add-mtk-isp50-formats.patch
-shutil.copy2(port / "patches/0001-media-uapi-add-mtk-isp50-formats.patch",
-             mainline / "0001-media-uapi-add-mtk-isp50-formats.patch")
+(mainline / "0001-media-uapi-add-mtk-isp50-formats.patch").write_text(
+    format_patch_identity((port / "patches/0001-media-uapi-add-mtk-isp50-formats.patch").read_text())
+)
 
 # 0002-dt-bindings-media-add-mt8183-camisp-and-seninf-schemas.patch
-camisp_yaml = """# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+camisp_yaml = f"""# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
 %YAML 1.2
 ---
 $id: http://devicetree.org/schemas/media/mediatek,mt8183-camisp.yaml#
@@ -201,7 +296,7 @@ $schema: http://devicetree.org/meta-schemas/core.yaml#
 title: MediaTek MT8183 ISP50 Pass 1 Camera Controller
 
 maintainers:
-  - Tinnci <23432137+Tinnci@users.noreply.github.com>
+  - {author_line}
 
 description:
   MediaTek MT8183 ISP50 Pass 1 (camisp) unit receiving Bayer frames from
@@ -285,7 +380,7 @@ examples:
     #include <dt-bindings/memory/mt8183-larb-port.h>
     #include <dt-bindings/power/mt8183-power.h>
 
-    camisp@1a000000 {
+    camisp@1a000000 {{
         compatible = "mediatek,mt8183-camisp";
         reg = <0x1a000000 0x1000>,
               <0x1a003000 0x1000>,
@@ -305,15 +400,15 @@ examples:
         power-domains = <&spm MT8183_POWER_DOMAIN_CAM>;
         mediatek,scp = <&scp>;
 
-        port {
-            endpoint {
+        port {{
+            endpoint {{
                 remote-endpoint = <&seninf_camisp_endpoint>;
-            };
-        };
-    };
+            }};
+        }};
+    }};
 """
 
-seninf_yaml = """# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+seninf_yaml = f"""# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
 %YAML 1.2
 ---
 $id: http://devicetree.org/schemas/media/mediatek,mt8183-seninf.yaml#
@@ -322,7 +417,7 @@ $schema: http://devicetree.org/meta-schemas/core.yaml#
 title: MediaTek MT8183 MIPI CSI-2 SENINF Receiver
 
 maintainers:
-  - Tinnci <23432137+Tinnci@users.noreply.github.com>
+  - {author_line}
 
 description:
   MediaTek MT8183 Sensor Interface (SENINF) MIPI CSI-2 D-PHY receiver and
@@ -375,7 +470,7 @@ examples:
     #include <dt-bindings/interrupt-controller/arm-gic.h>
     #include <dt-bindings/power/mt8183-power.h>
 
-    seninf@1a040000 {
+    seninf@1a040000 {{
         compatible = "mediatek,mt8183-seninf";
         reg = <0x1a040000 0x8000>, <0x11c80000 0x6000>;
         reg-names = "base_reg", "rx_reg";
@@ -384,22 +479,22 @@ examples:
         clocks = <&camsys CLK_CAM_SENINF>, <&topckgen CLK_TOP_MUX_SENINF>;
         clock-names = "CLK_CAM_SENINF", "CLK_TOP_MUX_SENINF";
 
-        ports {
+        ports {{
             #address-cells = <1>;
             #size-cells = <0>;
 
-            port@4 {
+            port@4 {{
                 reg = <4>;
-                endpoint {
+                endpoint {{
                     remote-endpoint = <&camisp_endpoint>;
-                };
-            };
-        };
-    };
+                }};
+            }};
+        }};
+    }};
 """
 
 ml_0002 = [
-    "From: Tinnci <23432137+Tinnci@users.noreply.github.com>",
+    f"From: {author_line}",
     "Subject: [RFC PATCH 2/6] dt-bindings: media: add MT8183 camisp and seninf schemas",
     "",
     "Document the device tree bindings for the MediaTek MT8183 ISP50 Pass 1",
@@ -409,15 +504,22 @@ ml_0002 = [
 ]
 ml_0002.extend(make_new_file_diff("Documentation/devicetree/bindings/media/mediatek,mt8183-camisp.yaml", camisp_yaml))
 ml_0002.extend(make_new_file_diff("Documentation/devicetree/bindings/media/mediatek,mt8183-seninf.yaml", seninf_yaml))
-(mainline / "0002-dt-bindings-media-add-mt8183-camisp-and-seninf-schemas.patch").write_text("\n".join(ml_0002) + "\n")
+(mainline / "0002-dt-bindings-media-add-mt8183-camisp-and-seninf-schemas.patch").write_text(
+    format_patch_identity("\n".join(ml_0002) + "\n")
+)
 
 # 0003-media-mediatek-add-mt8183-seninf-driver.patch (pure Linux 7.x seninf)
 ml_0003 = [
-    "From: Tinnci <23432137+Tinnci@users.noreply.github.com>",
+    f"From: {author_line}",
     "Subject: [RFC PATCH 3/6] media: mediatek: add MT8183 SENINF CSI-2 receiver driver",
     "",
     "Add the MediaTek MT8183 SENINF MIPI CSI-2 receiver subdevice driver",
     "targeting mainline V4L2 subdev pad operations.",
+    "",
+    "Provenance: Forward-ported from MediaTek's chromeos-5.10 driver",
+    "(originally authored by Louis Kuo <louis.kuo@mediatek.com>;",
+    "Copyright (c) 2019 MediaTek Inc.). Preserve original MediaTek",
+    "authorship/trailers when preparing final mailing-list patches.",
     "---",
 ]
 for f in sorted((isp_root / "seninf").glob("*")):
@@ -428,16 +530,22 @@ for f in sorted((isp_root / "seninf").glob("*")):
     if f.name == "mtk_seninf.c":
         text = strip_version_ifdef(text, "7.x")
     ml_0003.extend(make_new_file_diff(rel, text))
-(mainline / "0003-media-mediatek-add-mt8183-seninf-driver.patch").write_text("\n".join(ml_0003) + "\n")
+(mainline / "0003-media-mediatek-add-mt8183-seninf-driver.patch").write_text(
+    format_patch_identity("\n".join(ml_0003) + "\n")
+)
 
 # 0004-media-mediatek-add-mt8183-isp50-pass1-driver.patch (cam + Kconfig/Makefile + mediatek wiring)
 ml_0004 = [
-    "From: Tinnci <23432137+Tinnci@users.noreply.github.com>",
+    f"From: {author_line}",
     "Subject: [RFC PATCH 4/6] media: mediatek: add MT8183 ISP50 Pass 1 driver",
     "",
     "Add the MediaTek MT8183 ISP50 Pass 1 (mtk-cam-isp) raw/metadata capture",
     "driver backed by the SCP composer firmware, and wire isp/isp_50 into",
     "drivers/media/platform/mediatek/{Kconfig,Makefile}.",
+    "",
+    "Provenance: Forward-ported from MediaTek's chromeos-5.10 isp_50 driver",
+    "(Copyright (c) 2019 MediaTek Inc.). Preserve original MediaTek",
+    "authorship/trailers when preparing final mailing-list patches.",
     "---",
 ]
 for f in [isp_root / "Kconfig", isp_root / "Makefile"] + sorted((isp_root / "cam").glob("*")):
@@ -448,34 +556,38 @@ for f in [isp_root / "Kconfig", isp_root / "Makefile"] + sorted((isp_root / "cam
         ml_0004.extend(make_new_file_diff(f.relative_to(port).as_posix(), text))
 wire_body = strip_header((port / "patches/0002-media-mediatek-wire-isp50.patch").read_text())
 (mainline / "0004-media-mediatek-add-mt8183-isp50-pass1-driver.patch").write_text(
-    "\n".join(ml_0004) + "\n" + wire_body
+    format_patch_identity("\n".join(ml_0004) + "\n" + wire_body)
 )
 
 # 0005 and 0006 split from 0003-arm64-dts-mediatek-mt8183-krane-cameras.patch
 dts_chunks = split_by_file((port / "patches/0003-arm64-dts-mediatek-mt8183-krane-cameras.patch").read_text())
 
 ml_0005_hdr = (
-    "From: Tinnci <23432137+Tinnci@users.noreply.github.com>\n"
+    f"From: {author_line}\n"
     "Subject: [RFC PATCH 5/6] arm64: dts: mediatek: mt8183: add camisp and seninf nodes\n\n"
     "Add the camisp Pass 1 and seninf MIPI CSI-2 receiver nodes to mt8183.dtsi\n"
     "and shared camera pinctrl groups to mt8183-kukui.dtsi.\n"
     "---\n"
 )
 (mainline / "0005-arm64-dts-mediatek-mt8183-add-camisp-and-seninf.patch").write_text(
-    ml_0005_hdr
-    + dts_chunks["arch/arm64/boot/dts/mediatek/mt8183.dtsi"]
-    + dts_chunks["arch/arm64/boot/dts/mediatek/mt8183-kukui.dtsi"]
+    format_patch_identity(
+        ml_0005_hdr
+        + dts_chunks["arch/arm64/boot/dts/mediatek/mt8183.dtsi"]
+        + dts_chunks["arch/arm64/boot/dts/mediatek/mt8183-kukui.dtsi"]
+    )
 )
 
 ml_0006_hdr = (
-    "From: Tinnci <23432137+Tinnci@users.noreply.github.com>\n"
+    f"From: {author_line}\n"
     "Subject: [RFC PATCH 6/6] arm64: dts: mediatek: mt8183-kukui-krane: enable rear and front cameras\n\n"
     "Wire the rear OV8856 + DW9768 VCM (i2c2) and front OV02A10 (i2c4) sensors\n"
     "to seninf on mt8183-kukui-krane.dtsi.\n"
     "---\n"
 )
 (mainline / "0006-arm64-dts-mediatek-mt8183-kukui-krane-enable-cameras.patch").write_text(
-    ml_0006_hdr + dts_chunks["arch/arm64/boot/dts/mediatek/mt8183-kukui-krane.dtsi"]
+    format_patch_identity(
+        ml_0006_hdr + dts_chunks["arch/arm64/boot/dts/mediatek/mt8183-kukui-krane.dtsi"]
+    )
 )
 
 print("Exported Nura and Linux Mainline patch trees successfully.")

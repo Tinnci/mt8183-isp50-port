@@ -3,6 +3,11 @@ Subject: [RFC PATCH 3/6] media: mediatek: add MT8183 SENINF CSI-2 receiver drive
 
 Add the MediaTek MT8183 SENINF MIPI CSI-2 receiver subdevice driver
 targeting mainline V4L2 subdev pad operations.
+
+Provenance: Forward-ported from MediaTek's chromeos-5.10 driver
+(originally authored by Louis Kuo <louis.kuo@mediatek.com>;
+Copyright (c) 2019 MediaTek Inc.). Preserve original MediaTek
+authorship/trailers when preparing final mailing-list patches.
 ---
 diff --git a/drivers/media/platform/mediatek/isp/isp_50/seninf/Makefile b/drivers/media/platform/mediatek/isp/isp_50/seninf/Makefile
 new file mode 100644

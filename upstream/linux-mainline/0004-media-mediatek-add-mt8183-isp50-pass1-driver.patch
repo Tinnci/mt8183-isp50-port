@@ -4,6 +4,10 @@ Subject: [RFC PATCH 4/6] media: mediatek: add MT8183 ISP50 Pass 1 driver
 Add the MediaTek MT8183 ISP50 Pass 1 (mtk-cam-isp) raw/metadata capture
 driver backed by the SCP composer firmware, and wire isp/isp_50 into
 drivers/media/platform/mediatek/{Kconfig,Makefile}.
+
+Provenance: Forward-ported from MediaTek's chromeos-5.10 isp_50 driver
+(Copyright (c) 2019 MediaTek Inc.). Preserve original MediaTek
+authorship/trailers when preparing final mailing-list patches.
 ---
 diff --git a/drivers/media/platform/mediatek/isp/isp_50/Kconfig b/drivers/media/platform/mediatek/isp/isp_50/Kconfig
 new file mode 100644

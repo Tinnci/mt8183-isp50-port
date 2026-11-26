@@ -5,8 +5,10 @@ Add the MediaTek MT8183 ISP50 SENINF CSI-2 receiver (mtk_seninf) and
 Pass 1 raw/metadata ISP driver (mtk-cam-isp) backed by the SCP
 composer firmware.
 
-This export targets Nura (postmarketOS) linux-postmarketos-mediatek-mt81
-on Linux 6.18 with kernel-version compatibility guards stripped.
+Provenance: Forward-ported from MediaTek's chromeos-5.10 isp_50 stack
+(Copyright (c) 2019 MediaTek Inc.; mtk_seninf originally authored by
+Louis Kuo <louis.kuo@mediatek.com>) onto Linux 6.18 with version guards
+stripped for Nura (postmarketOS) linux-postmarketos-mediatek-mt81.
 ---
 diff --git a/drivers/media/platform/mediatek/isp/isp_50/Kconfig b/drivers/media/platform/mediatek/isp/isp_50/Kconfig
 new file mode 100644

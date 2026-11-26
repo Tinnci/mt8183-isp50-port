@@ -14,7 +14,7 @@ _carch="arm64"
 _kernver="$pkgver"
 
 source="
-	https://mirrors.tuna.tsinghua.edu.cn/kernel/v6.x/linux-$_kernver.tar.xz
+	https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$_kernver.tar.xz
 	mt8183-fix-bluetooth.patch
 	mtk-pmdomain.patch
 	0001-media-uapi-add-mtk-isp50-formats.patch

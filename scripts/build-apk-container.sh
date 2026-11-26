@@ -7,8 +7,16 @@ set -euo pipefail
 #
 # Usage:
 #   ./scripts/build-apk-container.sh [--sign-on <ssh-host>]
+#
+# Optional environment variables:
+#   ALPINE_MIRROR  Override https://dl-cdn.alpinelinux.org/alpine inside the container
+#   KERNEL_MIRROR  Override https://cdn.kernel.org/pub/linux/kernel in /work/pkg/APKBUILD
 
 SIGN_HOST=""
+ALPINE_MIRROR="${ALPINE_MIRROR:-}"
+ALPINE_MIRROR="${ALPINE_MIRROR%/}"
+KERNEL_MIRROR="${KERNEL_MIRROR:-}"
+KERNEL_MIRROR="${KERNEL_MIRROR%/}"
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 		--sign-on)
@@ -39,7 +47,9 @@ container run --rm --arch arm64 -c 10 -m 8G \
 	--mount "type=bind,source=${DIST_DIR},target=/out" \
 	alpine:latest sh -c '
 set -e
-sed -i "s|https://dl-cdn.alpinelinux.org/alpine|https://mirrors.tuna.tsinghua.edu.cn/alpine|g" /etc/apk/repositories
+if [ -n "'"${ALPINE_MIRROR}"'" ]; then
+	sed -i "s|https://dl-cdn.alpinelinux.org/alpine|'"${ALPINE_MIRROR}"'|g" /etc/apk/repositories
+fi
 apk add --no-cache abuild build-base flex bison openssl-dev perl bc findutils zstd xz curl bash sudo
 adduser -D builder
 addgroup builder abuild
@@ -49,6 +59,9 @@ cp /port/packaging/linux-postmarketos-mediatek-mt81/* \
    /port/patches/*.patch \
    /port/config/*.config \
    /work/pkg/
+if [ -n "'"${KERNEL_MIRROR}"'" ]; then
+	sed -i "s|https://cdn.kernel.org/pub/linux/kernel|'"${KERNEL_MIRROR}"'|g" /work/pkg/APKBUILD
+fi
 chown -R builder:abuild /work
 su - builder -c "
   set -e
