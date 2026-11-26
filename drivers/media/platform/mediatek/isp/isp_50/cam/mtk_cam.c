@@ -1390,19 +1390,19 @@ static int mtk_cam_media_register(struct mtk_cam_dev *cam,
 		goto fail_media_unreg;
 	}
 
-	ret = media_entity_pads_init(&cam->subdev.entity, num_pads,
-				     cam->subdev_pads);
-	if (ret) {
-		dev_err(dev, "failed to initialize media pads:%d\n", ret);
-		goto fail_media_unreg;
-	}
-
 	/* Initialize all pads with MEDIA_PAD_FL_SOURCE */
 	for (i = 0; i < num_pads; i++)
 		cam->subdev_pads[i].flags = MEDIA_PAD_FL_SOURCE;
 
 	/* Customize the last one pad as CIO sink pad. */
 	cam->subdev_pads[MTK_CAM_CIO_PAD_SINK].flags = MEDIA_PAD_FL_SINK;
+
+	ret = media_entity_pads_init(&cam->subdev.entity, num_pads,
+				     cam->subdev_pads);
+	if (ret) {
+		dev_err(dev, "failed to initialize media pads:%d\n", ret);
+		goto fail_media_unreg;
+	}
 
 	return 0;
 
@@ -1435,14 +1435,15 @@ mtk_cam_video_register_device(struct mtk_cam_dev *cam,
 		MEDIA_PAD_FL_SINK : MEDIA_PAD_FL_SOURCE;
 
 	/* Initialize media entities */
+	node->vdev_pad.flags = output ? MEDIA_PAD_FL_SOURCE : MEDIA_PAD_FL_SINK;
 	ret = media_entity_pads_init(&vdev->entity, 1, &node->vdev_pad);
 	if (ret) {
 		dev_err(dev, "failed to initialize media pad:%d\n", ret);
 		return ret;
 	}
-	node->vdev_pad.flags = output ? MEDIA_PAD_FL_SOURCE : MEDIA_PAD_FL_SINK;
 
 	/* Initialize vbq */
+	mutex_init(&node->vdev_lock);
 	vbq->type = node->desc.buf_type;
 	if (vbq->type == V4L2_BUF_TYPE_META_OUTPUT)
 		vbq->io_modes = VB2_MMAP;
@@ -1501,7 +1502,6 @@ mtk_cam_video_register_device(struct mtk_cam_dev *cam,
 	dev_dbg(dev, "registered vdev:%d:%s\n", node->id, vdev->name);
 
 	/* Initialize miscellaneous variables */
-	mutex_init(&node->vdev_lock);
 	INIT_LIST_HEAD(&node->buf_list);
 	spin_lock_init(&node->buf_list_lock);
 
@@ -1550,6 +1550,16 @@ static int mtk_cam_v4l2_register(struct mtk_cam_dev *cam)
 	struct device *dev = cam->dev;
 	int i, ret;
 
+	/* Initialize subdev before media_entity_pads_init (v4l2_subdev_init memsets sd) */
+	v4l2_subdev_init(&cam->subdev, &mtk_cam_subdev_ops);
+	cam->subdev.entity.function = MEDIA_ENT_F_PROC_VIDEO_PIXEL_FORMATTER;
+	cam->subdev.entity.ops = &mtk_cam_media_entity_ops;
+	cam->subdev.flags = V4L2_SUBDEV_FL_HAS_DEVNODE |
+				V4L2_SUBDEV_FL_HAS_EVENTS;
+	snprintf(cam->subdev.name, sizeof(cam->subdev.name),
+		 "%s", dev_driver_string(dev));
+	v4l2_set_subdevdata(&cam->subdev, cam);
+
 	/* Set up media device & pads */
 	ret = mtk_cam_media_register(cam, &cam->media_dev);
 	if (ret)
@@ -1564,16 +1574,6 @@ static int mtk_cam_v4l2_register(struct mtk_cam_dev *cam)
 		goto fail_media_unreg;
 	}
 	dev_info(dev, "Registered %s\n", cam->v4l2_dev.name);
-
-	/* Initialize subdev */
-	v4l2_subdev_init(&cam->subdev, &mtk_cam_subdev_ops);
-	cam->subdev.entity.function = MEDIA_ENT_F_PROC_VIDEO_PIXEL_FORMATTER;
-	cam->subdev.entity.ops = &mtk_cam_media_entity_ops;
-	cam->subdev.flags = V4L2_SUBDEV_FL_HAS_DEVNODE |
-				V4L2_SUBDEV_FL_HAS_EVENTS;
-	snprintf(cam->subdev.name, sizeof(cam->subdev.name),
-		 "%s", dev_driver_string(dev));
-	v4l2_set_subdevdata(&cam->subdev, cam);
 
 	ret = v4l2_device_register_subdev(&cam->v4l2_dev, &cam->subdev);
 	if (ret) {
