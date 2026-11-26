@@ -45,6 +45,7 @@ Key changes applied in `drivers/media/platform/mediatek/isp/isp_50/`:
 - `upstream/nura-pmaports/` — Cleaned 6.18 patchset and Kconfig fragment exported for Nura (`gitlab.nura.eco/nura/pmaports`).
 - `upstream/linux-mainline/` — Clean Linux 7.x RFC patch series (`0000`–`0006`) + DT binding YAML schemas exported for `linux-media` / `linux-mediatek`.
 - `scripts/apply-and-build.sh` — Applies `0001`–`0004` to a clean kernel source tree and builds the 5 modules + `mt8183-kukui-krane-sku0.dtb`.
+- `scripts/build-apk-container.sh` — Builds the signed postmarketOS/Nura APK natively on macOS Apple Silicon using Apple's `container` CLI (`--sign-on ha` to re-sign with the tablet's trusted key).
 - `scripts/export-upstream.sh` — Regenerates `upstream/nura-pmaports/` and `upstream/linux-mainline/` from the tracked sources and patches.
 
 ---
