@@ -40,4 +40,8 @@ Pre-submission checklist (before emailing linux-media / linux-mediatek):
      Documentation/userspace-api/media/v4l/.
   3. Validate DT schemas with `make dt_binding_check`, add a MAINTAINERS
      entry, and re-test compilation against linux-next / media/next.
-  4. Disclose AI-assisted tooling per Documentation/process/coding-assistants.rst.
+  4. Follow Documentation/process/coding-assistants.rst: only a human may
+     certify DCO Signed-off-by:, and the submitter must personally review,
+     understand, and take full responsibility for every line and review
+     iteration (note: Nura and libcamera prohibit AI-assisted submissions
+     outright, so do not forward these patches there).

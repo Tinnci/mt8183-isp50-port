@@ -2,6 +2,13 @@
 
 Self-contained kernel patch series, driver forward-port, and `libcamera` SoftISP enablement bringing MediaTek's out-of-tree `chromeos-5.10` **MT8183 ISP50 P1 + SENINF** stack (`mtk_seninf`, `mtk-cam-isp`) and **Lenovo Chromebook Duet (`google,krane-sku0`) front/rear cameras** onto modern mainline Linux and **Nura** (formerly postmarketOS).
 
+> **AI Assistance & Upstream Policy Notice**
+>
+> This forward-port, packaging setup, and documentation were developed with **generative AI assistance**.
+> - **Do NOT submit these patches to Nura (`gitlab.nura.eco/nura/pmaports`) or `libcamera` (`libcamera-devel`)**: both projects strictly prohibit contributions created in full or in part with generative AI (see Nura's [AI Policy](https://docs.nura.eco/policies-and-processes/development/ai-policy.html)).
+> - Patches exported in `upstream/nura-pmaports/` are provided for **local / personal APK builds only**.
+> - Linux mainline (`Documentation/process/coding-assistants.rst`) permits AI-assisted code only when a human submitter personally reviews, understands, tests, certifies real-name DCO `Signed-off-by:`, and takes full responsibility for maintainer review.
+
 ### Verified Hardware Status (Lenovo Chromebook Duet / `mt8183-kukui-krane-sku0`)
 
 - **Nura / postmarketOS `mt81` kernel (`linux-6.18.36-mt81` `r6`) + `libcamera` SoftISP + PipeWire**:
@@ -50,7 +57,7 @@ Key changes applied in `drivers/media/platform/mediatek/isp/isp_50/`:
 - `config/krane-camera.config` — Kconfig fragment enabling `VIDEO_MEDIATEK_SENINF`, `VIDEO_MEDIATEK_ISP_PASS1`, `VIDEO_OV8856`, `VIDEO_OV02A10`, `VIDEO_DW9768`, and VB2 DMA-contig/vmalloc.
 - `packaging/linux-postmarketos-mediatek-mt81/` — Reproducible Alpine/Nura `APKBUILD` + `pkg-build.config` + `mt8183-fix-bluetooth.patch` + `mtk-pmdomain.patch`.
 - `packaging/libcamera/0005-libcamera-simple-Enable-softISP-for-mtk-cam-p1.patch` — `libcamera` `SimplePipeline` + `SoftwareIsp` enablement patch for `mtk-cam-p1`.
-- `upstream/nura-pmaports/` — Cleaned 6.18 kernel patchset (`0001`–`0004`), Kconfig fragment, and `libcamera` SoftISP patch (`0005`) exported for Nura (`gitlab.nura.eco/nura/pmaports`).
+- `upstream/nura-pmaports/` — Cleaned 6.18 kernel patchset (`0001`–`0004`), Kconfig fragment, and `libcamera` SoftISP patch (`0005`) exported for local Nura/postmarketOS APK builds (not for upstream Nura MR submission; see the AI policy notice above).
 - `upstream/linux-mainline/` — Cleaned Linux 7.x RFC patch series (`0000`–`0006`) + DT binding YAML schemas exported for `linux-media` / `linux-mediatek`.
 - `scripts/apply-and-build.sh` — Applies `0001`–`0004` to a clean kernel source tree and builds the 5 modules + `mt8183-kukui-krane-sku0.dtb`.
 - `scripts/build-apk-container.sh` — Builds the signed Nura/postmarketOS kernel APK locally on macOS Apple Silicon using Apple's `container` CLI (`--sign-on <ssh-host>` to re-sign with your tablet's `abuild` key).
@@ -106,22 +113,22 @@ sudo postmarketos-mkinitfs
 
 ---
 
-## Upstreaming Roadmap
+## Upstreaming & Policy Notes
 
-1. **Nura (`https://gitlab.nura.eco/nura/pmaports`)** — Register an account on `gitlab.nura.eco`, fork `nura/pmaports`, and submit two focused Merge Requests using `upstream/nura-pmaports/`:
-   - `device/community/linux-postmarketos-mediatek-mt81`: patches `0001`–`0004` + `config-mt8183-camera.fragment`
-   - `temp/libcamera`: `0005-libcamera-simple-Enable-softISP-for-mtk-cam-p1.patch`
-   Validate both with `pmbootstrap checksum`, `pmbootstrap build`, and `pmbootstrap lint`, include real-hardware test results, and follow Nura's AI-assistance disclosure policy.
-2. **Linux Mainline (`linux-media@vger.kernel.org` / `linux-mediatek@lists.infradead.org`)** — Before sending `upstream/linux-mainline/` as an `[RFC PATCH 0/6]` series via `git send-email` or `b4`:
-   - Regenerate patches with your real name and reachable email (Linux DCO rules forbid `@users.noreply.github.com`):
-     ```bash
-     UPSTREAM_AUTHOR_NAME="Your Real Name" \
-     UPSTREAM_AUTHOR_EMAIL="you@example.com" \
-     UPSTREAM_SIGNOFF=1 ./scripts/export-upstream.sh
-     ```
-   - Restore/preserve original MediaTek commit authorship and trailers (`From:` / `Co-developed-by:` / `Signed-off-by:`) on ported `isp_50` patches, keeping your `Signed-off-by:` at the bottom.
-   - Add V4L2 UAPI format documentation under `Documentation/userspace-api/media/v4l/`, pass `make dt_binding_check`, add a `MAINTAINERS` entry, re-test building on `linux-next`, and disclose AI-assisted work per `Documentation/process/coding-assistants.rst`.
-3. **`libcamera` (`libcamera-devel@lists.libcamera.org`)** — Submit `0005-libcamera-simple-Enable-softISP-for-mtk-cam-p1.patch` with real-name DCO `Signed-off-by:` once the kernel driver is upstream or under active `linux-media` review.
+1. **Nura (`gitlab.nura.eco/nura/pmaports`) & `libcamera` (`libcamera-devel`) — Local Use Only**:
+   - Both Nura ([AI Policy](https://docs.nura.eco/policies-and-processes/development/ai-policy.html)) and `libcamera` ban contributions created in full or in part using generative AI tools.
+   - Because this repository was developed with AI assistance, **do not** submit these patches to Nura Merge Requests or `libcamera-devel`. Use `upstream/nura-pmaports/` and `packaging/` strictly for local self-built packages, or re-implement independently from scratch without AI tools if targeting upstream Nura/`libcamera`.
+2. **Linux Mainline (`linux-media@vger.kernel.org` / `linux-mediatek@lists.infradead.org`)**:
+   - Linux mainline (`Documentation/process/coding-assistants.rst`) allows AI-assisted code only when a human submitter takes complete responsibility for reviewing, understanding, testing, and maintaining it.
+   - Before sending `upstream/linux-mainline/` as an `[RFC PATCH 0/6]` series via `git send-email` or `b4`:
+     - Regenerate patches with your real name and reachable email (Linux DCO rules forbid `@users.noreply.github.com`, and AI tools must never add `Signed-off-by:`):
+       ```bash
+       UPSTREAM_AUTHOR_NAME="Your Real Name" \
+       UPSTREAM_AUTHOR_EMAIL="you@example.com" \
+       UPSTREAM_SIGNOFF=1 ./scripts/export-upstream.sh
+       ```
+     - Restore/preserve original MediaTek commit authorship and trailers (`From:` / `Co-developed-by:` / `Signed-off-by:`) on ported `isp_50` patches, keeping your own reviewed `Signed-off-by:` at the bottom.
+     - Add V4L2 UAPI format documentation under `Documentation/userspace-api/media/v4l/`, pass `make dt_binding_check`, add a `MAINTAINERS` entry, and rebase/compile-test onto `linux-next` (`media/next`).
 
 ---
 
