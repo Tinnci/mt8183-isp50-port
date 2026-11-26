@@ -57,4 +57,30 @@ Extract `linux-6.18.36` or `linux-7.4-rc4` into a case-sensitive Linux filesyste
 
 This builds `mtk_seninf.ko`, `mtk-cam-isp.ko`, `ov8856.ko`, `ov02a10.ko`, `dw9768.ko`, and `arch/arm64/boot/dts/mediatek/mt8183-kukui-krane-sku0.dtb` cleanly without modifying `/boot` or `/lib/modules`.
 
-> **Userspace note**: ChromeOS's proprietary `cros-camera-hal-mt8183` 3A HAL binaries only target glibc/Android HAL3/Mojo, whereas postmarketOS musl targets `libcamera` (`SoftISP` / `simple` pipeline) consuming raw Bayer frames captured via `mtk_seninf` + `mtk-cam-isp`. Runtime testing requires building a full signed `vmlinuz.kpart` + matching modules (for instance via `pmbootstrap`) and checking SCP `ISP_SERVICE` probe logs in `dmesg`.
+> **Userspace note**: ChromeOS's proprietary `cros-camera-hal-mt8183` 3A HAL binaries only target glibc/Android HAL3/Mojo, whereas postmarketOS musl targets `libcamera` (`SoftISP` / `simple` pipeline) consuming raw Bayer frames captured via `mtk_seninf` + `mtk-cam-isp`.
+
+---
+
+## Full postmarketOS Kernel + Modules APK Package
+
+A reproducible postmarketOS package definition lives in `packaging/linux-postmarketos-mediatek-mt81/` (`APKBUILD`, `pkg-build.config`, and `pmaports` `v26.06` MT8183 fixes `mt8183-fix-bluetooth.patch` + `mtk-pmdomain.patch`), building a complete signed APK with `Image.gz`, full ZSTD modules (with `vmlinux` `Module.symvers`), and DTBs:
+
+- **Built & signed artifact**: `dist/linux-postmarketos-mediatek-mt81-6.18.36-r2.apk` (also staged in `/home/user/packages/user/aarch64/` on the tablet)
+- **Trusted key**: signed by `user-6a45bdcc.rsa.pub` (`/etc/apk/keys/user-6a45bdcc.rsa.pub` is already installed; `apk verify` passes)
+
+### Installing or Rolling Back on the Tablet (Not Executed Automatically)
+
+To install the custom package and regenerate `initramfs` + Depthcharge `vmlinuz.kpart`:
+
+```sh
+sudo apk add /home/user/packages/user/aarch64/linux-postmarketos-mediatek-mt81-6.18.36-r2.apk
+sudo postmarketos-mkinitfs
+```
+
+To roll back to the stock postmarketOS kernel package:
+
+```sh
+sudo apk add linux-postmarketos-mediatek-mt81=6.18.36-r1
+sudo postmarketos-mkinitfs
+```
+
