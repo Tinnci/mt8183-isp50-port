@@ -1,3 +1,9 @@
+From: Tinnci <23432137+Tinnci@users.noreply.github.com>
+Subject: [PATCH] media: mediatek: wire isp_50 into Kconfig and Makefile
+
+Include drivers/media/platform/mediatek/isp/isp_50/ in the MediaTek
+media platform Kconfig and Makefile.
+---
 --- a/drivers/media/platform/mediatek/Kconfig
 +++ b/drivers/media/platform/mediatek/Kconfig
 @@ -7,3 +7,4 @@

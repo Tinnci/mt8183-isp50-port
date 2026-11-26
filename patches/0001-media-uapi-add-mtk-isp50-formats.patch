@@ -1,3 +1,11 @@
+From: Tinnci <23432137+Tinnci@users.noreply.github.com>
+Subject: [PATCH] media: uapi: add MediaTek ISP50 pixel and metadata formats
+
+Add V4L2_PIX_FMT_MTISP_* Bayer/Full-G pixel formats and
+V4L2_META_FMT_MTISP_* metadata formats used by the MediaTek MT8183
+ISP50 Pass 1 (camisp) driver and SCP composer firmware, along with
+v4l_fill_fmtdesc() format descriptions in v4l2-ioctl.c.
+---
 --- a/include/uapi/linux/videodev2.h
 +++ b/include/uapi/linux/videodev2.h
 @@ -829,6 +829,40 @@

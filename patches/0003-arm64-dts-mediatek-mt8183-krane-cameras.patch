@@ -1,3 +1,11 @@
+From: Tinnci <23432137+Tinnci@users.noreply.github.com>
+Subject: [PATCH] arm64: dts: mediatek: mt8183-kukui-krane: add ISP50 and cameras
+
+Add the camisp (Pass 1) and seninf nodes to mt8183.dtsi, camera
+MCLK/reset/powerdown pinctrl nodes to mt8183-kukui.dtsi, and wire the
+rear ov8856 + dw9768 VCM and front ov02a10 camera sensors on
+mt8183-kukui-krane.dtsi.
+---
 --- a/arch/arm64/boot/dts/mediatek/mt8183.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt8183.dtsi
 @@ -2340,6 +2340,68 @@

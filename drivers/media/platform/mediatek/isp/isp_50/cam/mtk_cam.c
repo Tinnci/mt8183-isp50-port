@@ -219,8 +219,6 @@ static void mtk_cam_dev_req_cleanup(struct mtk_cam_dev *cam)
 	unsigned long flags;
 	LIST_HEAD(temp_list);
 
-	dev_dbg(cam->dev, "%s\n", __func__);
-
 	if (p1_dev->composer_wq)
 		flush_workqueue(p1_dev->composer_wq);
 
@@ -714,7 +712,6 @@ static int mtk_cam_dev_isp_config(struct mtk_cam_dev *cam)
 	/* Update enabled_dmas */
 	config_param.enabled_dmas = enabled_dma_ports;
 	mtk_isp_hw_config(cam, &config_param);
-	dev_dbg(dev, "%s done\n", __func__);
 
 	return 0;
 }
@@ -905,10 +902,9 @@ static void mtk_cam_vb2_buf_queue(struct vb2_buffer *vb)
 	spin_unlock_irqrestore(&node->buf_list_lock, flags);
 
 	/*
-	 * TODO(b/140397121): Remove non-request mode support when the HAL
-	 * is fixed to use the Request API only.
-	 *
-	 * For request buffers en-queue, handled in mtk_cam_req_try_queue
+	 * Non-request buffers (such as legacy metadata queues) are enqueued
+	 * immediately while streaming; request buffers are handled in
+	 * mtk_cam_dev_req_try_queue().
 	 */
 	if (!vb->vb2_queue->uses_requests) {
 		mutex_lock(&cam->op_lock);
@@ -1009,9 +1005,6 @@ static void mtk_cam_vb2_buf_cleanup(struct vb2_buffer *vb)
 
 static void mtk_cam_vb2_request_complete(struct vb2_buffer *vb)
 {
-	struct mtk_cam_dev *cam = vb2_get_drv_priv(vb->vb2_queue);
-
-	dev_dbg(cam->dev, "%s\n", __func__);
 }
 
 static int mtk_cam_vb2_queue_setup(struct vb2_queue *vq,
@@ -1097,10 +1090,8 @@ static int mtk_cam_vb2_start_streaming(struct vb2_queue *vq,
 	}
 
 	/*
-	 * TODO(b/140397121): Remove non-request mode support when the HAL
-	 * is fixed to use the Request API only.
-	 *
-	 * Need to make sure HW is initialized.
+	 * Ensure HW is initialized before enqueuing non-request metadata
+	 * buffers on stream-on.
 	 */
 	if (!vq->uses_requests)
 		list_for_each_entry_safe(buf, buf_prev, &node->buf_list, list)
@@ -1473,10 +1464,9 @@ mtk_cam_video_register_device(struct mtk_cam_dev *cam,
 	vbq->lock = &node->vdev_lock;
 	vbq->supports_requests = true;
 	/*
-	 * TODO(b/140397121): Require requests when the HAL
-	 * is fixed to use the Request API only.
+	 * Keep requests optional to allow non-request metadata buffer queues
+	 * alongside request-based image queues.
 	 */
-	// vbq->requires_requests = true;
 
 	ret = vb2_queue_init(vbq);
 	if (ret) {
@@ -1507,7 +1497,7 @@ mtk_cam_video_register_device(struct mtk_cam_dev *cam,
 
 	ret = video_register_device(vdev, VFL_TYPE_VIDEO, -1);
 	if (ret) {
-		dev_err(dev, "failed to register vde:%d\n", ret);
+		dev_err(dev, "failed to register vdev:%d\n", ret);
 		goto fail_vb2_rel;
 	}
 

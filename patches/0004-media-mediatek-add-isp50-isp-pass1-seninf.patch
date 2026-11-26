@@ -1,8 +1,15 @@
+From: Tinnci <23432137+Tinnci@users.noreply.github.com>
+Subject: [PATCH] media: mediatek: add MT8183 ISP50 Pass 1 and SENINF drivers
+
+Add the MediaTek MT8183 ISP50 SENINF CSI-2 receiver (mtk_seninf) and
+Pass 1 raw/metadata ISP driver (mtk-cam-isp) backed by the SCP
+composer firmware.
+---
 diff --git a/drivers/media/platform/mediatek/isp/isp_50/Kconfig b/drivers/media/platform/mediatek/isp/isp_50/Kconfig
 new file mode 100644
 --- /dev/null
 +++ b/drivers/media/platform/mediatek/isp/isp_50/Kconfig
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,33 @@
 +# SPDX-License-Identifier: GPL-2.0-only
 +config VIDEO_MEDIATEK_SENINF
 +	tristate "MediaTek MT8183 MIPI CSI-2 SENINF receiver"
@@ -15,6 +22,9 @@ new file mode 100644
 +	help
 +	  Support for the MediaTek MT8183 MIPI CSI-2 Sensor Interface (SENINF)
 +	  receiver bridge connecting image sensors to the ISP Pass 1 pipeline.
++
++	  To compile this driver as a module, choose M here: the module will be
++	  called mtk_seninf.
 +
 +config VIDEO_MEDIATEK_ISP_PASS1
 +	tristate "MediaTek MT8183 ISP50 Pass 1 (camsys) driver"
@@ -29,7 +39,10 @@ new file mode 100644
 +	select VIDEOBUF2_DMA_CONTIG
 +	help
 +	  Support for the MediaTek MT8183 ISP50 Pass 1 (camisp) raw capture
-+	  and SCP metadata statistics driver.
++	  and SCP metadata statistics driver using V4L2 Request API.
++
++	  To compile this driver as a module, choose M here: the module will be
++	  called mtk-cam-isp.
 diff --git a/drivers/media/platform/mediatek/isp/isp_50/Makefile b/drivers/media/platform/mediatek/isp/isp_50/Makefile
 new file mode 100644
 --- /dev/null
@@ -55,7 +68,7 @@ diff --git a/drivers/media/platform/mediatek/isp/isp_50/cam/mtk_cam-hw.c b/drive
 new file mode 100644
 --- /dev/null
 +++ b/drivers/media/platform/mediatek/isp/isp_50/cam/mtk_cam-hw.c
-@@ -0,0 +1,739 @@
+@@ -0,0 +1,731 @@
 +// SPDX-License-Identifier: GPL-2.0
 +//
 +// Copyright (c) 2019 MediaTek Inc.
@@ -295,8 +308,6 @@ new file mode 100644
 +		p1_dev->dequeued_meta_seq_no[i] = 0;
 +	}
 +
-+	dev_dbg(dev, "%s done\n", __func__);
-+
 +	return 0;
 +}
 +
@@ -309,8 +320,6 @@ new file mode 100644
 +	pm_runtime_mark_last_busy(dev);
 +	pm_runtime_put_autosuspend(dev);
 +	rproc_shutdown(p1_dev->rproc_handle);
-+
-+	dev_dbg(dev, "%s done\n", __func__);
 +
 +	return 0;
 +}
@@ -583,8 +592,6 @@ new file mode 100644
 +	u32 val;
 +	int ret;
 +
-+	dev_dbg(dev, "- %s\n", __func__);
-+
 +	if (pm_runtime_suspended(dev))
 +		return 0;
 +
@@ -623,8 +630,6 @@ new file mode 100644
 +	struct mtk_isp_p1_device *p1_dev = dev_get_drvdata(dev);
 +	u32 val;
 +	int ret;
-+
-+	dev_dbg(dev, "- %s\n", __func__);
 +
 +	if (pm_runtime_suspended(dev))
 +		return 0;
@@ -697,7 +702,7 @@ new file mode 100644
 +	res = platform_get_resource(pdev, IORESOURCE_MEM, MTK_ISP_CAM_ID_B);
 +	p1_dev->regs = devm_ioremap_resource(dev, res);
 +	if (IS_ERR(p1_dev->regs)) {
-+		dev_err(dev, "failed to map reister base\n");
++		dev_err(dev, "failed to map register base\n");
 +		return PTR_ERR(p1_dev->regs);
 +	}
 +	dev_dbg(dev, "cam, map_addr=0x%pK\n", p1_dev->regs);
@@ -794,7 +799,7 @@ new file mode 100644
 +module_platform_driver(mtk_isp_driver);
 +
 +MODULE_DESCRIPTION("Mediatek ISP P1 driver");
-+MODULE_LICENSE("GPL v2");
++MODULE_LICENSE("GPL");
 diff --git a/drivers/media/platform/mediatek/isp/isp_50/cam/mtk_cam-hw.h b/drivers/media/platform/mediatek/isp/isp_50/cam/mtk_cam-hw.h
 new file mode 100644
 --- /dev/null
@@ -1212,7 +1217,7 @@ diff --git a/drivers/media/platform/mediatek/isp/isp_50/cam/mtk_cam.c b/drivers/
 new file mode 100644
 --- /dev/null
 +++ b/drivers/media/platform/mediatek/isp/isp_50/cam/mtk_cam.c
-@@ -0,0 +1,2238 @@
+@@ -0,0 +1,2228 @@
 +// SPDX-License-Identifier: GPL-2.0
 +// Copyright (c) 2019 MediaTek Inc.
 +
@@ -1433,8 +1438,6 @@ new file mode 100644
 +	struct mtk_isp_p1_device *p1_dev = dev_get_drvdata(cam->dev);
 +	unsigned long flags;
 +	LIST_HEAD(temp_list);
-+
-+	dev_dbg(cam->dev, "%s\n", __func__);
 +
 +	if (p1_dev->composer_wq)
 +		flush_workqueue(p1_dev->composer_wq);
@@ -1929,7 +1932,6 @@ new file mode 100644
 +	/* Update enabled_dmas */
 +	config_param.enabled_dmas = enabled_dma_ports;
 +	mtk_isp_hw_config(cam, &config_param);
-+	dev_dbg(dev, "%s done\n", __func__);
 +
 +	return 0;
 +}
@@ -2120,10 +2122,9 @@ new file mode 100644
 +	spin_unlock_irqrestore(&node->buf_list_lock, flags);
 +
 +	/*
-+	 * TODO(b/140397121): Remove non-request mode support when the HAL
-+	 * is fixed to use the Request API only.
-+	 *
-+	 * For request buffers en-queue, handled in mtk_cam_req_try_queue
++	 * Non-request buffers (such as legacy metadata queues) are enqueued
++	 * immediately while streaming; request buffers are handled in
++	 * mtk_cam_dev_req_try_queue().
 +	 */
 +	if (!vb->vb2_queue->uses_requests) {
 +		mutex_lock(&cam->op_lock);
@@ -2224,9 +2225,6 @@ new file mode 100644
 +
 +static void mtk_cam_vb2_request_complete(struct vb2_buffer *vb)
 +{
-+	struct mtk_cam_dev *cam = vb2_get_drv_priv(vb->vb2_queue);
-+
-+	dev_dbg(cam->dev, "%s\n", __func__);
 +}
 +
 +static int mtk_cam_vb2_queue_setup(struct vb2_queue *vq,
@@ -2312,10 +2310,8 @@ new file mode 100644
 +	}
 +
 +	/*
-+	 * TODO(b/140397121): Remove non-request mode support when the HAL
-+	 * is fixed to use the Request API only.
-+	 *
-+	 * Need to make sure HW is initialized.
++	 * Ensure HW is initialized before enqueuing non-request metadata
++	 * buffers on stream-on.
 +	 */
 +	if (!vq->uses_requests)
 +		list_for_each_entry_safe(buf, buf_prev, &node->buf_list, list)
@@ -2688,10 +2684,9 @@ new file mode 100644
 +	vbq->lock = &node->vdev_lock;
 +	vbq->supports_requests = true;
 +	/*
-+	 * TODO(b/140397121): Require requests when the HAL
-+	 * is fixed to use the Request API only.
++	 * Keep requests optional to allow non-request metadata buffer queues
++	 * alongside request-based image queues.
 +	 */
-+	// vbq->requires_requests = true;
 +
 +	ret = vb2_queue_init(vbq);
 +	if (ret) {
@@ -2722,7 +2717,7 @@ new file mode 100644
 +
 +	ret = video_register_device(vdev, VFL_TYPE_VIDEO, -1);
 +	if (ret) {
-+		dev_err(dev, "failed to register vde:%d\n", ret);
++		dev_err(dev, "failed to register vdev:%d\n", ret);
 +		goto fail_vb2_rel;
 +	}
 +
@@ -3654,7 +3649,7 @@ new file mode 100644
 + * @enabled_dmas: The enabled dma port information when streaming on.
 + * @enabled_count: Number of enabled video nodes
 + * @stream_count: Number of streaming video nodes
-+ * @running_job_count: Nunber of running jobs in the HW driver.
++ * @running_job_count: Number of running jobs in the HW driver.
 + * @pending_job_list: List to keep the media requests before en-queue into
 + *                    HW driver.
 + * @pending_job_lock: Protect the pending_job_list data & running_job_count.
@@ -3718,7 +3713,7 @@ diff --git a/drivers/media/platform/mediatek/isp/isp_50/seninf/mtk_seninf.c b/dr
 new file mode 100644
 --- /dev/null
 +++ b/drivers/media/platform/mediatek/isp/isp_50/seninf/mtk_seninf.c
-@@ -0,0 +1,1035 @@
+@@ -0,0 +1,1032 @@
 +// SPDX-License-Identifier: GPL-2.0
 +
 +#include <linux/module.h>
@@ -3731,9 +3726,6 @@ new file mode 100644
 +#include <linux/interrupt.h>
 +#include <linux/of_graph.h>
 +#include <linux/of_irq.h>
-+#ifdef CONFIG_COMPAT
-+#include <linux/compat.h>
-+#endif
 +#include <linux/videodev2.h>
 +#include <media/v4l2-subdev.h>
 +#include <media/v4l2-fwnode.h>
@@ -4322,12 +4314,12 @@ new file mode 100644
 +	.s_stream = seninf_s_stream,
 +};
 +
-+static struct v4l2_subdev_core_ops seninf_subdev_core_ops = {
++static const struct v4l2_subdev_core_ops seninf_subdev_core_ops = {
 +	.subscribe_event    = v4l2_ctrl_subdev_subscribe_event,
 +	.unsubscribe_event	= v4l2_event_subdev_unsubscribe,
 +};
 +
-+static struct v4l2_subdev_ops seninf_subdev_ops = {
++static const struct v4l2_subdev_ops seninf_subdev_ops = {
 +	.core	= &seninf_subdev_core_ops,
 +	.video	= &seninf_subdev_video_ops,
 +	.pad	= &seninf_subdev_pad_ops,
@@ -4752,7 +4744,7 @@ new file mode 100644
 +
 +MODULE_DESCRIPTION("MTK seninf driver");
 +MODULE_AUTHOR("Louis Kuo <louis.kuo@mediatek.com>");
-+MODULE_LICENSE("GPL v2");
++MODULE_LICENSE("GPL");
 +MODULE_ALIAS("MTK:mtk_seninf");
 diff --git a/drivers/media/platform/mediatek/isp/isp_50/seninf/mtk_seninf_def.h b/drivers/media/platform/mediatek/isp/isp_50/seninf/mtk_seninf_def.h
 new file mode 100644

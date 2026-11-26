@@ -1,0 +1,28 @@
+Subject: [RFC PATCH 0/6] media: mediatek: add MT8183 ISP50 Pass 1 + SENINF and kukui-krane cameras
+
+This RFC series introduces the MediaTek MT8183 ISP50 MIPI CSI-2 receiver
+(SENINF) and Pass 1 raw/metadata ISP driver (camisp), device tree bindings,
+and board enablement for the Lenovo Chromebook Duet (mt8183-kukui-krane-sku0).
+
+Summary of patches:
+  1/6  media: uapi: add MediaTek ISP50 pixel and metadata formats
+  2/6  dt-bindings: media: add MT8183 camisp and seninf schemas
+  3/6  media: mediatek: add MT8183 SENINF CSI-2 receiver driver
+  4/6  media: mediatek: add MT8183 ISP50 Pass 1 driver
+  5/6  arm64: dts: mediatek: mt8183: add camisp and seninf nodes
+  6/6  arm64: dts: mediatek: mt8183-kukui-krane: enable rear and front cameras
+
+Hardware verification (Lenovo Chromebook Duet / mt8183-kukui-krane-sku0):
+  - Rear camera: ov8856 (2-0010, 4-lane D-PHY) + dw9768 VCM (2-000c)
+    streaming 1632x1224 SBGGR10 frames via V4L2 Request API (MT_SYSIRQ 255)
+  - Front camera: ov02a10 (4-003d, 1-lane D-PHY) streaming 1600x1200 SRGGB10
+    frames via V4L2 Request API
+  - Verified runtime PM / CAMSYS clock gating balance across repeated streams
+
+Known RFC / upstreaming review items before non-RFC submission:
+  1. Document new V4L2_PIX_FMT_MTISP_* and V4L2_META_FMT_MTISP_* formats in
+     Documentation/userspace-api/media/v4l/.
+  2. Review/validate DT schemas with `make dt_binding_check` and review
+     `camisp` SCP IPI ABI with linux-media maintainers.
+  3. On mt8183, camtg_parents only offers 24 MHz (CLK_TOP_UNIVP_192M_D8),
+     not 19.2 MHz, which triggers a non-fatal ov8856 external clock rate warning.

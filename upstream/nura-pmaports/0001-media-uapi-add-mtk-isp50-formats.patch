@@ -1,0 +1,118 @@
+From: Tinnci <23432137+Tinnci@users.noreply.github.com>
+Subject: [PATCH] media: uapi: add MediaTek ISP50 pixel and metadata formats
+
+Add V4L2_PIX_FMT_MTISP_* Bayer/Full-G pixel formats and
+V4L2_META_FMT_MTISP_* metadata formats used by the MediaTek MT8183
+ISP50 Pass 1 (camisp) driver and SCP composer firmware, along with
+v4l_fill_fmtdesc() format descriptions in v4l2-ioctl.c.
+---
+--- a/include/uapi/linux/videodev2.h
++++ b/include/uapi/linux/videodev2.h
+@@ -829,6 +829,40 @@
+ #define V4L2_PIX_FMT_IPU3_SGRBG10	v4l2_fourcc('i', 'p', '3', 'G') /* IPU3 packed 10-bit GRBG bayer */
+ #define V4L2_PIX_FMT_IPU3_SRGGB10	v4l2_fourcc('i', 'p', '3', 'r') /* IPU3 packed 10-bit RGGB bayer */
+ 
++/* Vendor specific - Mediatek ISP bayer formats */
++#define V4L2_PIX_FMT_MTISP_SBGGR8   v4l2_fourcc('M', 'B', 'B', '8') /*  Packed  8-bit  */
++#define V4L2_PIX_FMT_MTISP_SGBRG8   v4l2_fourcc('M', 'B', 'G', '8') /*  Packed  8-bit  */
++#define V4L2_PIX_FMT_MTISP_SGRBG8   v4l2_fourcc('M', 'B', 'g', '8') /*  Packed  8-bit  */
++#define V4L2_PIX_FMT_MTISP_SRGGB8   v4l2_fourcc('M', 'B', 'R', '8') /*  Packed  8-bit  */
++#define V4L2_PIX_FMT_MTISP_SBGGR10  v4l2_fourcc('M', 'B', 'B', 'A') /*  Packed 10-bit  */
++#define V4L2_PIX_FMT_MTISP_SGBRG10  v4l2_fourcc('M', 'B', 'G', 'A') /*  Packed 10-bit  */
++#define V4L2_PIX_FMT_MTISP_SGRBG10  v4l2_fourcc('M', 'B', 'g', 'A') /*  Packed 10-bit  */
++#define V4L2_PIX_FMT_MTISP_SRGGB10  v4l2_fourcc('M', 'B', 'R', 'A') /*  Packed 10-bit  */
++#define V4L2_PIX_FMT_MTISP_SBGGR12  v4l2_fourcc('M', 'B', 'B', 'C') /*  Packed 12-bit  */
++#define V4L2_PIX_FMT_MTISP_SGBRG12  v4l2_fourcc('M', 'B', 'G', 'C') /*  Packed 12-bit  */
++#define V4L2_PIX_FMT_MTISP_SGRBG12  v4l2_fourcc('M', 'B', 'g', 'C') /*  Packed 12-bit  */
++#define V4L2_PIX_FMT_MTISP_SRGGB12  v4l2_fourcc('M', 'B', 'R', 'C') /*  Packed 12-bit  */
++#define V4L2_PIX_FMT_MTISP_SBGGR14  v4l2_fourcc('M', 'B', 'B', 'E') /*  Packed 14-bit  */
++#define V4L2_PIX_FMT_MTISP_SGBRG14  v4l2_fourcc('M', 'B', 'G', 'E') /*  Packed 14-bit  */
++#define V4L2_PIX_FMT_MTISP_SGRBG14  v4l2_fourcc('M', 'B', 'g', 'E') /*  Packed 14-bit  */
++#define V4L2_PIX_FMT_MTISP_SRGGB14  v4l2_fourcc('M', 'B', 'R', 'E') /*  Packed 14-bit  */
++#define V4L2_PIX_FMT_MTISP_SBGGR8F  v4l2_fourcc('M', 'F', 'B', '8') /*  Full-G  8-bit  */
++#define V4L2_PIX_FMT_MTISP_SGBRG8F  v4l2_fourcc('M', 'F', 'G', '8') /*  Full-G  8-bit  */
++#define V4L2_PIX_FMT_MTISP_SGRBG8F  v4l2_fourcc('M', 'F', 'g', '8') /*  Full-G  8-bit  */
++#define V4L2_PIX_FMT_MTISP_SRGGB8F  v4l2_fourcc('M', 'F', 'R', '8') /*  Full-G  8-bit  */
++#define V4L2_PIX_FMT_MTISP_SBGGR10F v4l2_fourcc('M', 'F', 'B', 'A') /*  Full-G 10-bit  */
++#define V4L2_PIX_FMT_MTISP_SGBRG10F v4l2_fourcc('M', 'F', 'G', 'A') /*  Full-G 10-bit  */
++#define V4L2_PIX_FMT_MTISP_SGRBG10F v4l2_fourcc('M', 'F', 'g', 'A') /*  Full-G 10-bit  */
++#define V4L2_PIX_FMT_MTISP_SRGGB10F v4l2_fourcc('M', 'F', 'R', 'A') /*  Full-G 10-bit  */
++#define V4L2_PIX_FMT_MTISP_SBGGR12F v4l2_fourcc('M', 'F', 'B', 'C') /*  Full-G 12-bit  */
++#define V4L2_PIX_FMT_MTISP_SGBRG12F v4l2_fourcc('M', 'F', 'G', 'C') /*  Full-G 12-bit  */
++#define V4L2_PIX_FMT_MTISP_SGRBG12F v4l2_fourcc('M', 'F', 'g', 'C') /*  Full-G 12-bit  */
++#define V4L2_PIX_FMT_MTISP_SRGGB12F v4l2_fourcc('M', 'F', 'R', 'C') /*  Full-G 12-bit  */
++#define V4L2_PIX_FMT_MTISP_SBGGR14F v4l2_fourcc('M', 'F', 'B', 'E') /*  Full-G 14-bit  */
++#define V4L2_PIX_FMT_MTISP_SGBRG14F v4l2_fourcc('M', 'F', 'G', 'E') /*  Full-G 14-bit  */
++#define V4L2_PIX_FMT_MTISP_SGRBG14F v4l2_fourcc('M', 'F', 'g', 'E') /*  Full-G 14-bit  */
++#define V4L2_PIX_FMT_MTISP_SRGGB14F v4l2_fourcc('M', 'F', 'R', 'E') /*  Full-G 14-bit  */
++
+ /* Raspberry Pi PiSP compressed formats. */
+ #define V4L2_PIX_FMT_PISP_COMP1_RGGB	v4l2_fourcc('P', 'C', '1', 'R') /* PiSP 8-bit mode 1 compressed RGGB bayer */
+ #define V4L2_PIX_FMT_PISP_COMP1_GRBG	v4l2_fourcc('P', 'C', '1', 'G') /* PiSP 8-bit mode 1 compressed GRBG bayer */
+@@ -879,6 +913,13 @@
+ /* Vendor specific - used for C3_ISP */
+ #define V4L2_META_FMT_C3ISP_PARAMS	v4l2_fourcc('C', '3', 'P', 'M') /* Amlogic C3 ISP Parameters */
+ #define V4L2_META_FMT_C3ISP_STATS	v4l2_fourcc('C', '3', 'S', 'T') /* Amlogic C3 ISP Statistics */
++
++/* Vendor specific - used for Mediatek ISP50 metadata */
++#define V4L2_META_FMT_MTISP_3A		v4l2_fourcc('M', 'T', 'f', 'a') /* AE/AWB histogram */
++#define V4L2_META_FMT_MTISP_AF		v4l2_fourcc('M', 'T', 'f', 'f') /* AF histogram */
++#define V4L2_META_FMT_MTISP_LCS		v4l2_fourcc('M', 'T', 'f', 'c') /* Local contrast enhanced statistics */
++#define V4L2_META_FMT_MTISP_LMV		v4l2_fourcc('M', 'T', 'f', 'm') /* Local motion vector histogram */
++#define V4L2_META_FMT_MTISP_PARAMS	v4l2_fourcc('M', 'T', 'f', 'p') /* ISP tuning parameters */
+ 
+ /* Vendor specific - used for RaspberryPi PiSP */
+ #define V4L2_META_FMT_RPI_BE_CFG	v4l2_fourcc('R', 'P', 'B', 'C') /* PiSP BE configuration */
+--- a/drivers/media/v4l2-core/v4l2-ioctl.c
++++ b/drivers/media/v4l2-core/v4l2-ioctl.c
+@@ -1403,6 +1403,38 @@
+ 	case V4L2_PIX_FMT_IPU3_SGBRG10: descr = "10-bit bayer GBRG IPU3 Packed"; break;
+ 	case V4L2_PIX_FMT_IPU3_SGRBG10: descr = "10-bit bayer GRBG IPU3 Packed"; break;
+ 	case V4L2_PIX_FMT_IPU3_SRGGB10: descr = "10-bit bayer RGGB IPU3 Packed"; break;
++	case V4L2_PIX_FMT_MTISP_SBGGR8:		descr = "8-bit MTISP Bayer BGGR"; break;
++	case V4L2_PIX_FMT_MTISP_SGBRG8:		descr = "8-bit MTISP Bayer GBRG"; break;
++	case V4L2_PIX_FMT_MTISP_SGRBG8:		descr = "8-bit MTISP Bayer GRBG"; break;
++	case V4L2_PIX_FMT_MTISP_SRGGB8:		descr = "8-bit MTISP Bayer RGGB"; break;
++	case V4L2_PIX_FMT_MTISP_SBGGR10:	descr = "10-bit MTISP Bayer BGGR"; break;
++	case V4L2_PIX_FMT_MTISP_SGBRG10:	descr = "10-bit MTISP Bayer GBRG"; break;
++	case V4L2_PIX_FMT_MTISP_SGRBG10:	descr = "10-bit MTISP Bayer GRBG"; break;
++	case V4L2_PIX_FMT_MTISP_SRGGB10:	descr = "10-bit MTISP Bayer RGGB"; break;
++	case V4L2_PIX_FMT_MTISP_SBGGR12:	descr = "12-bit MTISP Bayer BGGR"; break;
++	case V4L2_PIX_FMT_MTISP_SGBRG12:	descr = "12-bit MTISP Bayer GBRG"; break;
++	case V4L2_PIX_FMT_MTISP_SGRBG12:	descr = "12-bit MTISP Bayer GRBG"; break;
++	case V4L2_PIX_FMT_MTISP_SRGGB12:	descr = "12-bit MTISP Bayer RGGB"; break;
++	case V4L2_PIX_FMT_MTISP_SBGGR14:	descr = "14-bit MTISP Bayer BGGR"; break;
++	case V4L2_PIX_FMT_MTISP_SGBRG14:	descr = "14-bit MTISP Bayer GBRG"; break;
++	case V4L2_PIX_FMT_MTISP_SGRBG14:	descr = "14-bit MTISP Bayer GRBG"; break;
++	case V4L2_PIX_FMT_MTISP_SRGGB14:	descr = "14-bit MTISP Bayer RGGB"; break;
++	case V4L2_PIX_FMT_MTISP_SBGGR8F:	descr = "8-bit MTISP Full-G BGGR"; break;
++	case V4L2_PIX_FMT_MTISP_SGBRG8F:	descr = "8-bit MTISP Full-G GBRG"; break;
++	case V4L2_PIX_FMT_MTISP_SGRBG8F:	descr = "8-bit MTISP Full-G GRBG"; break;
++	case V4L2_PIX_FMT_MTISP_SRGGB8F:	descr = "8-bit MTISP Full-G RGGB"; break;
++	case V4L2_PIX_FMT_MTISP_SBGGR10F:	descr = "10-bit MTISP Full-G BGGR"; break;
++	case V4L2_PIX_FMT_MTISP_SGBRG10F:	descr = "10-bit MTISP Full-G GBRG"; break;
++	case V4L2_PIX_FMT_MTISP_SGRBG10F:	descr = "10-bit MTISP Full-G GRBG"; break;
++	case V4L2_PIX_FMT_MTISP_SRGGB10F:	descr = "10-bit MTISP Full-G RGGB"; break;
++	case V4L2_PIX_FMT_MTISP_SBGGR12F:	descr = "12-bit MTISP Full-G BGGR"; break;
++	case V4L2_PIX_FMT_MTISP_SGBRG12F:	descr = "12-bit MTISP Full-G GBRG"; break;
++	case V4L2_PIX_FMT_MTISP_SGRBG12F:	descr = "12-bit MTISP Full-G GRBG"; break;
++	case V4L2_PIX_FMT_MTISP_SRGGB12F:	descr = "12-bit MTISP Full-G RGGB"; break;
++	case V4L2_PIX_FMT_MTISP_SBGGR14F:	descr = "14-bit MTISP Full-G BGGR"; break;
++	case V4L2_PIX_FMT_MTISP_SGBRG14F:	descr = "14-bit MTISP Full-G GBRG"; break;
++	case V4L2_PIX_FMT_MTISP_SGRBG14F:	descr = "14-bit MTISP Full-G GRBG"; break;
++	case V4L2_PIX_FMT_MTISP_SRGGB14F:	descr = "14-bit MTISP Full-G RGGB"; break;
+ 	case V4L2_PIX_FMT_SBGGR10ALAW8:	descr = "8-bit Bayer BGBG/GRGR (A-law)"; break;
+ 	case V4L2_PIX_FMT_SGBRG10ALAW8:	descr = "8-bit Bayer GBGB/RGRG (A-law)"; break;
+ 	case V4L2_PIX_FMT_SGRBG10ALAW8:	descr = "8-bit Bayer GRGR/BGBG (A-law)"; break;
+@@ -1469,6 +1501,11 @@
+ 	case V4L2_META_FMT_RK_ISP1_EXT_PARAMS:	descr = "Rockchip ISP1 Ext 3A Params"; break;
+ 	case V4L2_META_FMT_C3ISP_PARAMS:	descr = "Amlogic C3 ISP Parameters"; break;
+ 	case V4L2_META_FMT_C3ISP_STATS:		descr = "Amlogic C3 ISP Statistics"; break;
++	case V4L2_META_FMT_MTISP_3A:		descr = "Mediatek ISP50 3A Stats"; break;
++	case V4L2_META_FMT_MTISP_AF:		descr = "Mediatek ISP50 AF Stats"; break;
++	case V4L2_META_FMT_MTISP_LCS:		descr = "Mediatek ISP50 LCS Stats"; break;
++	case V4L2_META_FMT_MTISP_LMV:		descr = "Mediatek ISP50 LMV Stats"; break;
++	case V4L2_META_FMT_MTISP_PARAMS:	descr = "Mediatek ISP50 Params"; break;
+ 	case V4L2_PIX_FMT_NV12_8L128:	descr = "NV12 (8x128 Linear)"; break;
+ 	case V4L2_PIX_FMT_NV12M_8L128:	descr = "NV12M (8x128 Linear)"; break;
+ 	case V4L2_PIX_FMT_NV12_10BE_8L128:	descr = "10-bit NV12 (8x128 Linear, BE)"; break;

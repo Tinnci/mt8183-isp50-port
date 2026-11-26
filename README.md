@@ -42,8 +42,10 @@ Key changes applied in `drivers/media/platform/mediatek/isp/isp_50/`:
 - `drivers/media/platform/mediatek/isp/isp_50/` — Unpacked driver source matching patch `0004`.
 - `config/base-mt81.config` — Base postmarketOS `mt81` config snapshot (`/boot/config` from `6.18.36-mt81`).
 - `config/krane-camera.config` — Kconfig fragment enabling `VIDEO_MEDIATEK_SENINF`, `VIDEO_MEDIATEK_ISP_PASS1`, `VIDEO_OV8856`, `VIDEO_OV02A10`, `VIDEO_DW9768`, and VB2 DMA-contig/vmalloc.
-- `upstream/` — Reference snapshots from `chromeos-5.10` and `mainline-7.4-rc4` used for diffing and schema checks.
+- `upstream/nura-pmaports/` — Cleaned 6.18 patchset and Kconfig fragment exported for Nura (`gitlab.nura.eco/nura/pmaports`).
+- `upstream/linux-mainline/` — Clean Linux 7.x RFC patch series (`0000`–`0006`) + DT binding YAML schemas exported for `linux-media` / `linux-mediatek`.
 - `scripts/apply-and-build.sh` — Applies `0001`–`0004` to a clean kernel source tree and builds the 5 modules + `mt8183-kukui-krane-sku0.dtb`.
+- `scripts/export-upstream.sh` — Regenerates `upstream/nura-pmaports/` and `upstream/linux-mainline/` from the tracked sources and patches.
 
 ---
 
@@ -65,7 +67,7 @@ This builds `mtk_seninf.ko`, `mtk-cam-isp.ko`, `ov8856.ko`, `ov02a10.ko`, `dw976
 
 A reproducible postmarketOS package definition lives in `packaging/linux-postmarketos-mediatek-mt81/` (`APKBUILD`, `pkg-build.config`, and `pmaports` `v26.06` MT8183 fixes `mt8183-fix-bluetooth.patch` + `mtk-pmdomain.patch`), building a complete signed APK with `Image.gz`, full ZSTD modules (with `vmlinux` `Module.symvers`), and DTBs:
 
-- **Built & signed artifact**: `dist/linux-postmarketos-mediatek-mt81-6.18.36-r2.apk` (also staged in `/home/user/packages/user/aarch64/` on the tablet)
+- **Built & signed artifact**: `dist/linux-postmarketos-mediatek-mt81-6.18.36-r3.apk` (also staged in `/home/user/packages/user/aarch64/` on the tablet)
 - **Trusted key**: signed by `user-6a45bdcc.rsa.pub` (`/etc/apk/keys/user-6a45bdcc.rsa.pub` is already installed; `apk verify` passes)
 
 ### Installing or Rolling Back on the Tablet (Not Executed Automatically)
@@ -73,7 +75,7 @@ A reproducible postmarketOS package definition lives in `packaging/linux-postmar
 To install the custom package and regenerate `initramfs` + Depthcharge `vmlinuz.kpart`:
 
 ```sh
-sudo apk add /home/user/packages/user/aarch64/linux-postmarketos-mediatek-mt81-6.18.36-r2.apk
+sudo apk add /home/user/packages/user/aarch64/linux-postmarketos-mediatek-mt81-6.18.36-r3.apk
 sudo postmarketos-mkinitfs
 ```
 

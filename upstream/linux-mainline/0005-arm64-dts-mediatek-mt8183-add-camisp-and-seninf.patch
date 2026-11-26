@@ -1,0 +1,98 @@
+From: Tinnci <23432137+Tinnci@users.noreply.github.com>
+Subject: [RFC PATCH 5/6] arm64: dts: mediatek: mt8183: add camisp and seninf nodes
+
+Add the camisp Pass 1 and seninf MIPI CSI-2 receiver nodes to mt8183.dtsi
+and shared camera pinctrl groups to mt8183-kukui.dtsi.
+---
+--- a/arch/arm64/boot/dts/mediatek/mt8183.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt8183.dtsi
+@@ -2340,6 +2340,68 @@
+ 			clock-names = "apb", "smi", "gals";
+ 			power-domains = <&spm MT8183_POWER_DOMAIN_CAM>;
+ 		};
++
++		camisp: camisp@1a000000 {
++			compatible = "mediatek,mt8183-camisp";
++			reg = <0 0x1a000000 0 0x1000>,
++			      <0 0x1a003000 0 0x1000>,
++			      <0 0x1a004000 0 0x2000>,
++			      <0 0x1a006000 0 0x2000>,
++			      <0 0x1a008000 0 0x2000>;
++			reg-names = "cam_sys",
++				    "cam_uni",
++				    "cam_a",
++				    "cam_b",
++				    "cam_c";
++			interrupts = <GIC_SPI 253 IRQ_TYPE_LEVEL_LOW>,
++				     <GIC_SPI 254 IRQ_TYPE_LEVEL_LOW>,
++				     <GIC_SPI 255 IRQ_TYPE_LEVEL_LOW>,
++				     <GIC_SPI 256 IRQ_TYPE_LEVEL_LOW>;
++			interrupt-names = "cam_uni",
++					  "cam_a",
++					  "cam_b",
++					  "cam_c";
++			iommus = <&iommu M4U_PORT_CAM_IMGO>;
++			clocks = <&camsys CLK_CAM_CAM>,
++				 <&camsys CLK_CAM_CAMTG>;
++			clock-names = "camsys_cam_cgpdn",
++				      "camsys_camtg_cgpdn";
++			mediatek,larb = <&larb3>, <&larb6>;
++			power-domains = <&spm MT8183_POWER_DOMAIN_CAM>;
++			mediatek,scp = <&scp>;
++
++			port {
++				camisp_endpoint: endpoint {
++					remote-endpoint = <&seninf_camisp_endpoint>;
++				};
++			};
++		};
++
++		seninf: seninf@1a040000 {
++			compatible = "mediatek,mt8183-seninf";
++			reg = <0 0x1a040000 0 0x8000>,
++			      <0 0x11c80000 0 0x6000>;
++			reg-names = "base_reg", "rx_reg";
++			interrupts = <GIC_SPI 251 IRQ_TYPE_LEVEL_LOW>;
++			power-domains = <&spm MT8183_POWER_DOMAIN_CAM>;
++			clocks = <&camsys CLK_CAM_SENINF>,
++				 <&topckgen CLK_TOP_MUX_SENINF>;
++			clock-names = "CLK_CAM_SENINF", "CLK_TOP_MUX_SENINF";
++			status = "disabled";
++
++			ports {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				port@4 {
++					reg = <4>;
++
++					seninf_camisp_endpoint: endpoint {
++						remote-endpoint = <&camisp_endpoint>;
++					};
++				};
++			};
++		};
+ 	};
+ 
+ 	thermal_zones: thermal-zones {
+--- a/arch/arm64/boot/dts/mediatek/mt8183-kukui.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt8183-kukui.dtsi
+@@ -473,6 +473,18 @@
+ 		};
+ 	};
+ 
++	camera_pins_cam0: cam0-pins {
++		pins-cmd-dat {
++			pinmux = <PINMUX_GPIO99__FUNC_CMMCLK0>;
++		};
++	};
++
++	camera_pins_cam1: cam1-pins {
++		pins-cmd-dat {
++			pinmux = <PINMUX_GPIO100__FUNC_CMMCLK1>;
++		};
++	};
++
+ 	ec_ap_int_odl: ec-ap-int-odl-pins {
+ 		pins-intn {
+ 			pinmux = <PINMUX_GPIO151__FUNC_GPIO151>;

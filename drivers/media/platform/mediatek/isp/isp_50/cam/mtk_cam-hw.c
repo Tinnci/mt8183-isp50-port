@@ -237,8 +237,6 @@ int mtk_isp_hw_init(struct mtk_cam_dev *cam)
 		p1_dev->dequeued_meta_seq_no[i] = 0;
 	}
 
-	dev_dbg(dev, "%s done\n", __func__);
-
 	return 0;
 }
 
@@ -251,8 +249,6 @@ int mtk_isp_hw_release(struct mtk_cam_dev *cam)
 	pm_runtime_mark_last_busy(dev);
 	pm_runtime_put_autosuspend(dev);
 	rproc_shutdown(p1_dev->rproc_handle);
-
-	dev_dbg(dev, "%s done\n", __func__);
 
 	return 0;
 }
@@ -525,8 +521,6 @@ static int mtk_isp_pm_suspend(struct device *dev)
 	u32 val;
 	int ret;
 
-	dev_dbg(dev, "- %s\n", __func__);
-
 	if (pm_runtime_suspended(dev))
 		return 0;
 
@@ -565,8 +559,6 @@ static int mtk_isp_pm_resume(struct device *dev)
 	struct mtk_isp_p1_device *p1_dev = dev_get_drvdata(dev);
 	u32 val;
 	int ret;
-
-	dev_dbg(dev, "- %s\n", __func__);
 
 	if (pm_runtime_suspended(dev))
 		return 0;
@@ -639,7 +631,7 @@ static int mtk_isp_probe(struct platform_device *pdev)
 	res = platform_get_resource(pdev, IORESOURCE_MEM, MTK_ISP_CAM_ID_B);
 	p1_dev->regs = devm_ioremap_resource(dev, res);
 	if (IS_ERR(p1_dev->regs)) {
-		dev_err(dev, "failed to map reister base\n");
+		dev_err(dev, "failed to map register base\n");
 		return PTR_ERR(p1_dev->regs);
 	}
 	dev_dbg(dev, "cam, map_addr=0x%pK\n", p1_dev->regs);
@@ -736,4 +728,4 @@ static struct platform_driver mtk_isp_driver = {
 module_platform_driver(mtk_isp_driver);
 
 MODULE_DESCRIPTION("Mediatek ISP P1 driver");
-MODULE_LICENSE("GPL v2");
+MODULE_LICENSE("GPL");

@@ -196,7 +196,7 @@ struct mtk_cam_video_device {
  * @enabled_dmas: The enabled dma port information when streaming on.
  * @enabled_count: Number of enabled video nodes
  * @stream_count: Number of streaming video nodes
- * @running_job_count: Nunber of running jobs in the HW driver.
+ * @running_job_count: Number of running jobs in the HW driver.
  * @pending_job_list: List to keep the media requests before en-queue into
  *                    HW driver.
  * @pending_job_lock: Protect the pending_job_list data & running_job_count.
