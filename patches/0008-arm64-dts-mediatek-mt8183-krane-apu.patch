@@ -1,0 +1,100 @@
+From: Local MT8183 APU Port <local@mt8183-apu>
+Subject: [PATCH] arm64: dts: mediatek: mt8183-kukui: enable dual-core VP6 APU
+
+Add vpu0 and vpu1 remoteproc nodes to mt8183.dtsi and enable dedicated
+disjoint reserved DMA pools plus the shared apu-drm node on kukui/krane.
+---
+--- a/arch/arm64/boot/dts/mediatek/mt8183.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt8183.dtsi
+@@ -2267,6 +2267,44 @@ ipu_core1: syscon@19280000 {
+ 			#clock-cells = <1>;
+ 		};
+ 
++		vpu0: apu@19180000 {
++			compatible = "mediatek,mt8183-apu";
++			reg = <0 0x19180000 0 0x1000>,
++			      <0 0x19100000 0 0x80000>;
++			reg-names = "ctrl", "tcm";
++			interrupts = <GIC_SPI 292 IRQ_TYPE_LEVEL_LOW>;
++			iommus = <&iommu M4U_PORT_IMG_IPUO>,
++				 <&iommu M4U_PORT_IMG_IPU3O>,
++				 <&iommu M4U_PORT_IMG_IPUI>;
++			clocks = <&ipu_core0 CLK_IPU_CORE0_IPU>,
++				 <&ipu_core0 CLK_IPU_CORE0_AXI>,
++				 <&ipu_core0 CLK_IPU_CORE0_JTAG>;
++			clock-names = "ipu", "axi", "jtag";
++			power-domains = <&spm MT8183_POWER_DOMAIN_VPU_CORE0>;
++			firmware-name = "mediatek/mt8183/apu0.elf";
++			status = "disabled";
++		};
++
++		vpu1: apu@19280000 {
++			compatible = "mediatek,mt8183-apu";
++			reg = <0 0x19280000 0 0x1000>,
++			      <0 0x19200000 0 0x80000>;
++			reg-names = "ctrl", "tcm";
++			interrupts = <GIC_SPI 293 IRQ_TYPE_LEVEL_LOW>;
++			iommus = <&iommu M4U_PORT_CAM_IPUO>,
++				 <&iommu M4U_PORT_CAM_IPU2O>,
++				 <&iommu M4U_PORT_CAM_IPU3O>,
++				 <&iommu M4U_PORT_CAM_IPUI>,
++				 <&iommu M4U_PORT_CAM_IPU2I>;
++			clocks = <&ipu_core1 CLK_IPU_CORE1_IPU>,
++				 <&ipu_core1 CLK_IPU_CORE1_AXI>,
++				 <&ipu_core1 CLK_IPU_CORE1_JTAG>;
++			clock-names = "ipu", "axi", "jtag";
++			power-domains = <&spm MT8183_POWER_DOMAIN_VPU_CORE1>;
++			firmware-name = "mediatek/mt8183/apu1.elf";
++			status = "disabled";
++		};
++
+ 		camsys: syscon@1a000000 {
+ 			compatible = "mediatek,mt8183-camsys", "syscon";
+ 			reg = <0 0x1a000000 0 0x1000>;
+--- a/arch/arm64/boot/dts/mediatek/mt8183-kukui.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt8183-kukui.dtsi
+@@ -96,9 +96,29 @@ scp_mem_reserved: memory@50000000 {
+ 			compatible = "shared-dma-pool";
+ 			reg = <0 0x50000000 0 0x2900000>;
+ 			no-map;
+ 		};
++
++		vpu0_mem: vpu0-dma-pool {
++			compatible = "shared-dma-pool";
++			size = <0 0x01000000>;
++			alignment = <0 0x00100000>;
++			no-map;
++		};
++
++		vpu1_mem: vpu1-dma-pool {
++			compatible = "shared-dma-pool";
++			size = <0 0x01000000>;
++			alignment = <0 0x00100000>;
++			no-map;
++		};
+ 	};
+ 
++	apu_drm: apu-drm {
++		compatible = "mediatek,apu-drm";
++		remoteproc = <&vpu0>, <&vpu1>;
++		iova = <0 0x70000000 0 0x0f000000>;
++	};
++
+ 	sound: mt8183-sound {
+ 		mediatek,platform = <&afe>;
+ 		pinctrl-names = "default",
+@@ -979,4 +999,14 @@ hub@1 {
+ 	};
+ };
+ 
++&vpu0 {
++	memory-region = <&vpu0_mem>;
++	status = "okay";
++};
++
++&vpu1 {
++	memory-region = <&vpu1_mem>;
++	status = "okay";
++};
++
+ #include <arm/cros-ec-sbs.dtsi>

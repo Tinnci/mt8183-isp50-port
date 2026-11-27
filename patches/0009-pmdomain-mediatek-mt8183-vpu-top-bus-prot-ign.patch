@@ -1,0 +1,33 @@
+From: Local MT8183 APU Port <local@mt8183-apu>
+Subject: [PATCH] pmdomain: mediatek: mt8183: ignore ISP/CAM ack bits on vpu_top
+
+MT8183_TOP_AXI_PROT_EN_MM_VPU_TOP includes cross-domain bridge bits for
+both ISP (BIT(8)) and CAM (BIT(9)). When powering on a single VPU core
+with only one of ISP or CAM active, the inactive side's ack bit in
+MT8183_TOP_AXI_PROT_EN_MM_STA1 remains set and causes a 1s -ETIMEDOUT.
+Split BIT(8)|BIT(9) out as BUS_PROT_WR_IGN, matching ISP_2ND and CAM_2ND.
+---
+--- a/drivers/pmdomain/mediatek/mt8183-pm-domains.h
++++ b/drivers/pmdomain/mediatek/mt8183-pm-domains.h
+@@ -222,11 +222,16 @@ [MT8183_POWER_DOMAIN_VPU_TOP] = {
+ 		.sram_pdn_bits = GENMASK(8, 8),
+ 		.sram_pdn_ack_bits = GENMASK(12, 12),
+ 		.bp_cfg = {
+-			BUS_PROT_WR(INFRA,
+-				    MT8183_TOP_AXI_PROT_EN_MM_VPU_TOP,
+-				    MT8183_TOP_AXI_PROT_EN_MM_SET,
+-				    MT8183_TOP_AXI_PROT_EN_MM_CLR,
+-				    MT8183_TOP_AXI_PROT_EN_MM_STA1),
++			BUS_PROT_WR(INFRA,
++				    BIT(6) | BIT(7) | BIT(12),
++				    MT8183_TOP_AXI_PROT_EN_MM_SET,
++				    MT8183_TOP_AXI_PROT_EN_MM_CLR,
++				    MT8183_TOP_AXI_PROT_EN_MM_STA1),
++			BUS_PROT_WR_IGN(INFRA,
++					BIT(8) | BIT(9),
++					MT8183_TOP_AXI_PROT_EN_MM_SET,
++					MT8183_TOP_AXI_PROT_EN_MM_CLR,
++					MT8183_TOP_AXI_PROT_EN_MM_STA1),
+ 			BUS_PROT_WR(INFRA,
+ 				    MT8183_TOP_AXI_PROT_EN_VPU_TOP,
+ 				    MT8183_TOP_AXI_PROT_EN_SET,

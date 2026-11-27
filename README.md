@@ -11,10 +11,11 @@ Self-contained kernel patch series, driver forward-port, and `libcamera` SoftISP
 
 ### Verified Hardware Status (Lenovo Chromebook Duet / `mt8183-kukui-krane-sku0`)
 
-- **Nura / postmarketOS `mt81` kernel (`linux-6.18.36-mt81` `r6`) + `libcamera` SoftISP + PipeWire**:
+- **Nura / postmarketOS `mt81` kernel (`linux-6.18.36-mt81` `r9`) + `libcamera` SoftISP + PipeWire + Dual-Core VP6 APU**:
   - **Rear camera (`ov8856` 2-0010 + `dw9768` VCM 2-000c)**: Verified end-to-end live capture via `libcamera` `SimplePipeline` + `SoftwareIsp` (`3276x2464-ABGR8888/sRGB` at **~37.5 fps**), PipeWire (`libspa-libcamera`), WirePlumber, and GNOME Snapshot.
   - **Front camera (`ov02a10` 4-003d)**: Verified end-to-end live capture via `libcamera` `SimplePipeline` + `SoftwareIsp` (`1596x1200-ABGR8888/sRGB` at **~30.0 fps**), PipeWire, and GNOME Snapshot.
   - **Raw V4L2 Request API & non-request 8-bit Bayer capture**: Verified `mtk_seninf` -> `mtk-cam-p1` with `V4L2_CAP_IO_MC` media-bus format filtering, 10-bit sensor -> 8-bit hardware Bayer conversion, and internal non-request `VIDIOC_QBUF` jobs alongside the existing Request API path.
+  - **Dual-Core Vision P6 NPU/APU (`19180000.apu`, `19280000.apu`, `/dev/dri/renderD129`)**: Added `mtk_apu_rproc`, forward-ported `drm/apu` (`apu-drm` with shared M4U IOMMU pool `0x70000000..0x7effffff`), DT nodes (`0008`), `vpu_top` ISP/CAM cross-domain bridge `BUS_PROT_WR_IGN` fix (`0009`), and `rproc_disable_iommu()` guard (`0005`). Companion open-source Xtensa VP6 firmware, `libmtk_apu.so`, Python bindings, and CNN+MLP benchmarks live in [`Tinnci/mt8183-apu`](https://github.com/Tinnci/mt8183-apu).
 - **Latest mainline (`linux-7.4-rc4`)**:
   - Initial `0001`–`0004` patchset compile-verified on `v7.4-rc4`; the later `r6` non-request 8-bit Bayer SoftISP additions in `mtk_cam.c` are verified on `6.18.36` and queued for `linux-next` re-test.
 
@@ -52,9 +53,15 @@ Key changes applied in `drivers/media/platform/mediatek/isp/isp_50/`:
 - `patches/0002-media-mediatek-wire-isp50.patch` — Kconfig & Makefile wiring in `drivers/media/platform/mediatek/`.
 - `patches/0003-arm64-dts-mediatek-mt8183-krane-cameras.patch` — `camisp`, `seninf`, pinmux, `ov8856`, `dw9768`, and `ov02a10` DTS nodes across `mt8183.dtsi`, `mt8183-kukui.dtsi`, and `mt8183-kukui-krane.dtsi`.
 - `patches/0004-media-mediatek-add-isp50-isp-pass1-seninf.patch` — Complete ISP50 SENINF + Pass-1 driver tree (`drivers/media/platform/mediatek/isp/isp_50/`).
+- `patches/0005-remoteproc-core-guard-rproc-disable-iommu.patch` — Guard `rproc_disable_iommu()` when `!rproc->has_iommu`.
+- `patches/0006-remoteproc-add-mtk-apu-rproc.patch` — `mtk_apu_rproc` remoteproc driver for MT8183 dual VP6 cores.
+- `patches/0007-drm-apu-add-apu-drm-and-mtk-vp6-driver.patch` — Forward-ported `drivers/gpu/drm/apu` (`apu-drm`) and `mtk_apu` RPMsg glue for Linux 6.18.
+- `patches/0008-arm64-dts-mediatek-mt8183-krane-apu.patch` — `vpu0`, `vpu1`, `vpu0_mem`/`vpu1_mem`, and `apu_drm` DT nodes in `mt8183.dtsi` and `mt8183-kukui.dtsi`.
+- `patches/0009-pmdomain-mediatek-mt8183-vpu-top-bus-prot-ign.patch` — Split cross-domain ISP/CAM `BUS_PROT_WR_IGN` bits on `MT8183_POWER_DOMAIN_VPU_TOP`.
 - `drivers/media/platform/mediatek/isp/isp_50/` — Unpacked driver source matching patch `0004`.
 - `config/base-mt81.config` — Base Nura/postmarketOS `mt81` config snapshot (`/boot/config` from `6.18.36-mt81`).
 - `config/krane-camera.config` — Kconfig fragment enabling `VIDEO_MEDIATEK_SENINF`, `VIDEO_MEDIATEK_ISP_PASS1`, `VIDEO_OV8856`, `VIDEO_OV02A10`, `VIDEO_DW9768`, and VB2 DMA-contig/vmalloc.
+- `config/krane-apu.config` — Kconfig fragment enabling `REMOTEPROC`, `MTK_APU`, and `DRM_APU` (`r9`).
 - `packaging/linux-postmarketos-mediatek-mt81/` — Reproducible Alpine/Nura `APKBUILD` + `pkg-build.config` + `mt8183-fix-bluetooth.patch` + `mtk-pmdomain.patch`.
 - `packaging/libcamera/0005-libcamera-simple-Enable-softISP-for-mtk-cam-p1.patch` — `libcamera` `SimplePipeline` + `SoftwareIsp` enablement patch for `mtk-cam-p1`.
 - `upstream/nura-pmaports/` — Cleaned 6.18 kernel patchset (`0001`–`0004`), Kconfig fragment, and `libcamera` SoftISP patch (`0005`) exported for local Nura/postmarketOS APK builds (not for upstream Nura MR submission; see the AI policy notice above).
@@ -83,7 +90,7 @@ This builds `mtk_seninf.ko`, `mtk-cam-isp.ko`, `ov8856.ko`, `ov02a10.ko`, `dw976
 
 A reproducible package definition lives in `packaging/linux-postmarketos-mediatek-mt81/` alongside `packaging/libcamera/0005-libcamera-simple-Enable-softISP-for-mtk-cam-p1.patch`.
 
-To build `linux-postmarketos-mediatek-mt81-6.18.36-r6.apk` locally on Apple Silicon macOS via Apple's `container` CLI:
+To build `linux-postmarketos-mediatek-mt81-6.18.36-r9.apk` locally on Apple Silicon macOS via Apple's `container` CLI:
 
 ```bash
 ./scripts/build-apk-container.sh
